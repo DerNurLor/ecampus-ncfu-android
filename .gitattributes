@@ -1,0 +1,11 @@
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.webp binary
+*.wasm binary
+
+# Preserve bundled upstream bytes, including license files and source formatting.
+app/src/main/assets/leaflet/** -text whitespace=-trailing-space
+app/src/main/assets/pdfjs/** -text whitespace=-trailing-space

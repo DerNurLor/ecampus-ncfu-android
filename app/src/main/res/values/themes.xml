@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.NcfuCampus" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item><item name="android:colorAccent">@color/ncfu_primary</item><item name="android:navigationBarColor">@color/ncfu_surface</item><item name="android:statusBarColor">@color/ncfu_primary</item><item name="android:windowLightStatusBar">false</item><item name="android:windowBackground">@color/ncfu_background</item>
+    </style>
+    <style name="Theme.NcfuCampus.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item><item name="android:colorAccent">#99C4FF</item><item name="android:navigationBarColor">#1B212B</item><item name="android:statusBarColor">#10141B</item><item name="android:windowLightStatusBar">false</item><item name="android:windowBackground">#10141B</item><item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

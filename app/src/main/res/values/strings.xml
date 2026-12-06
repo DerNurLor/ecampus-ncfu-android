@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">My eCampus</string>
+    <string name="offline_title">Нет связи с НЦФУ</string>
+    <string name="offline_message">Проверьте интернет. Сохранённое расписание останется доступно после загрузки приложения.</string>
+    <string name="server_error">Сервис НЦФУ временно недоступен</string>
+    <string name="retry">Повторить</string>
+    <string name="download_started">Загрузка началась</string>
+    <string name="download_saved">Файл сохранён: %1$s</string>
+    <string name="download_failed">Не удалось скачать файл</string>
+    <string name="download_too_large">Файл слишком большой для встроенной загрузки</string>
+    <string name="tap_download_again">Нажмите «Скачать» ещё раз</string>
+    <string name="no_file_picker">На устройстве нет приложения для выбора файла</string>
+    <string name="no_app_for_link">На устройстве нет приложения для этой ссылки</string>
+    <string name="widget_description">Сегодняшние занятия и следующая пара</string>
+</resources>

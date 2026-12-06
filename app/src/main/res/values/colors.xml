@@ -1,0 +1,7 @@
+<resources>
+    <color name="ncfu_primary">#173F73</color>
+    <color name="ncfu_background">#F4F7FB</color>
+    <color name="ncfu_surface">#FFFFFF</color>
+    <color name="ncfu_text">#152033</color>
+    <color name="launcher_background">#173F73</color>
+</resources>

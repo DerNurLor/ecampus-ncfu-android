@@ -1,0 +1,62 @@
+# Local Android tools, IDE files, and generated outputs
+# Scope build ignores to Gradle outputs: PDF.js has a runtime assets/pdfjs/build directory.
+/.android-sdk/
+/.gradle/
+/.idea/
+/local.properties
+/.kotlin/
+/build/
+/app/build/
+/captures/
+/release/
+/store/generated/
+*.iml
+*.apk
+*.aab
+*.apks
+
+# Private signing config, credentials, and network captures
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*release.properties
+keystore.properties
+*.har
+*.log
+
+# Local migration/reference artifacts, not part of the public app
+/.codex_transaction/
+/Requests/
+/References/
+/task_artifacts/
+/screenshots/
+/MIGRATION_PARITY.md
+/REDESIGN_PROGRESS.md
+/app/src/main/assets/models/captcha.tflite
+
+# Local SDK environments, native build outputs and editor data
+/.sdk/
+/out/
+/app/.cxx/
+/app/.externalNativeBuild/
+/.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.bak
+
+# Never publish local credentials, signing files or debug network exports
+*.key
+*.kdbx
+*.mobileprovision
+*.pcap
+*.pcapng
+*.har.json
+credentials.json
+secrets.properties
+signing.properties
+debug.keystore
