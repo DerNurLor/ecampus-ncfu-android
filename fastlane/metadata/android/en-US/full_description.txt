@@ -1,0 +1,9 @@
+My eCampus is an independent client for the eCampus portal of North Caucasus Federal University (NCFU).
+
+• Look up timetables for groups, teachers and classrooms. Saved timetables remain available offline.
+• Browse public timetables as a guest. Sign in to view your grades, gradebook, attendance, course files and campus messages.
+• View the campus map, set reminders and customize the interface.
+
+The application has no ads or analytics SDK. It connects directly to the university portal; there is no app-developer server. Some features require a university account. The optional campus map uses online map tiles from 2GIS.
+
+The interface is in Russian. This app is not affiliated with NCFU.

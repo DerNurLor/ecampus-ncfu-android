@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
     private void showLogin(){
         hideSkeleton();selected=HOME;backAction=null;FrameLayout loginRoot=new FrameLayout(this);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BG);
         LinearLayout page=column();page.setGravity(Gravity.CENTER_HORIZONTAL);page.setPadding(dp(22),dp(24),dp(22),dp(22));scroll.addView(page,new ScrollView.LayoutParams(-1,-2));loginRoot.addView(scroll,new FrameLayout.LayoutParams(-1,-1));skeleton=createSkeleton();skeleton.setVisibility(View.GONE);loginRoot.addView(skeleton,new FrameLayout.LayoutParams(-1,-1));setContentView(loginRoot);
-        TextView mark=text("С",24,ON_PRIMARY,Typeface.BOLD);mark.setGravity(Gravity.CENTER);mark.setBackground(round(PRIMARY,22,0,0));page.addView(mark,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        ImageView mark=new ImageView(this);mark.setImageResource(R.mipmap.ic_launcher);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);page.addView(mark,new LinearLayout.LayoutParams(dp(48),dp(48)));
         TextView title=text("My eCampus",24,DARK,Typeface.BOLD);title.setGravity(Gravity.CENTER);page.addView(title,margin(-1,-2,0,10,0,18));
         LinearLayout card=column();page.addView(card,new LinearLayout.LayoutParams(-1,-2));
         login=field("Логин",InputType.TYPE_CLASS_TEXT);
