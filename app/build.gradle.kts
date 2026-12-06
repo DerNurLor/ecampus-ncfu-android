@@ -50,8 +50,13 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             if (releaseConfigFile.isFile) signingConfig = signingConfigs.getByName("release")
