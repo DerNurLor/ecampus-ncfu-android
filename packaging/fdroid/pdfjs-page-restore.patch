@@ -1,0 +1,49 @@
+diff --git a/web/app.js b/web/app.js
+index ed900ce30..dab99fc80 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -1812,17 +1812,33 @@ const PDFViewerApplication = {
+           });
+           this.eventBus.dispatch("documentinit", { source: this });
+
+-          // For documents with different page sizes, once all pages are
+-          // resolved, ensure that the correct location becomes visible on load.
+-          // (To reduce the risk, in very large and/or slow loading documents,
+-          //  that the location changes *after* the user has started interacting
+-          //  with the viewer, wait for either `pagesPromise` or a timeout.)
+-          await Promise.race([
+-            pagesPromise,
+-            new Promise(resolve => {
+-              setTimeout(resolve, FORCE_PAGES_LOADED_TIMEOUT);
+-            }),
+-          ]);
++          // A late mixed-page-size correction must not override reading/navigation.
++          const reading = new AbortController();
++          const onReaderInput = event => {
++            if (event.isTrusted) {
++              reading.abort();
++            }
++          };
++          for (const type of ["pointerdown", "touchstart", "wheel", "keydown"]) {
++            window.addEventListener(type, onReaderInput, {
++              capture: true,
++              passive: true,
++              signal: reading.signal,
++            });
++          }
++          try {
++            await Promise.race([
++              pagesPromise,
++              new Promise(resolve => {
++                setTimeout(resolve, FORCE_PAGES_LOADED_TIMEOUT);
++              }),
++            ]);
++            if (reading.signal.aborted || this.pdfDocument !== pdfDocument) {
++              return;
++            }
++          } finally {
++            reading.abort();
++          }
+           if (!initialBookmark && !hash) {
+             return;
+           }

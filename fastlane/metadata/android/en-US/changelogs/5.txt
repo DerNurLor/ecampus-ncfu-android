@@ -1,0 +1,1 @@
+New blue app icon. Manual verification without an inference library. F-Droid listing and reproducible-build preparation.

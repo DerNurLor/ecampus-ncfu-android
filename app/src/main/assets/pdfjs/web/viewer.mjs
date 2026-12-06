@@ -19899,10 +19899,11 @@ const PDFViewerApplication = {
         this.eventBus.dispatch("documentinit", {
           source: this
         });
-        // A late mixed-page-size correction must not override reading/navigation.
         const reading = new AbortController();
         const onReaderInput = event => {
-          if (event.isTrusted) reading.abort();
+          if (event.isTrusted) {
+            reading.abort();
+          }
         };
         for (const type of ["pointerdown", "touchstart", "wheel", "keydown"]) {
           window.addEventListener(type, onReaderInput, {

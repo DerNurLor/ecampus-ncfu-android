@@ -50,7 +50,7 @@ cd ecampus-ncfu-android
 ./gradlew :app:assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. Builds from the public source use manual entry of the verification code; the local model is not included in Git.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Builds use manual entry of the verification code.
 
 <details>
 <summary><strong>Tests and release builds</strong></summary>

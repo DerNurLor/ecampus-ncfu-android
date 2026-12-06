@@ -50,7 +50,7 @@ cd ecampus-ncfu-android
 ./gradlew :app:assembleDebug
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`. Сборка из публичного исходника использует ручной ввод защитного кода; локальная модель в Git не входит.
+APK: `app/build/outputs/apk/debug/app-debug.apk`. Сборка использует ручной ввод защитного кода.
 
 <details>
 <summary><strong>Тесты и выпуск</strong></summary>

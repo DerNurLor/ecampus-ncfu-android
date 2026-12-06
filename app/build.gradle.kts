@@ -5,7 +5,6 @@ plugins {
 }
 
 dependencies {
-    implementation("org.tensorflow:tensorflow-lite:2.17.0")
     implementation("androidx.core:core:1.15.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
@@ -31,8 +30,8 @@ android {
         applicationId = releaseValue("APPLICATION_ID", "ru.ncfu.campus")
         minSdk = 24
         targetSdk = 35
-        versionCode = releaseValue("VERSION_CODE", "4").toInt()
-        versionName = releaseValue("VERSION_NAME", "1.1.1")
+        versionCode = releaseValue("VERSION_CODE", "5").toInt()
+        versionName = releaseValue("VERSION_NAME", "1.1.2")
     }
 
     signingConfigs {
@@ -48,6 +47,17 @@ android {
                 enableV4Signing = true
             }
         }
+    }
+
+    // Keep Google Play dependency metadata out of the signed F-Droid-compatible APK.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    androidResources {
+        // Never package a locally cached verification model, even in a dirty checkout.
+        ignoreAssetsPatterns += "captcha.tflite"
     }
 
     buildFeatures {
