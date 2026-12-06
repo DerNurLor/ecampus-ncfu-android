@@ -1,5 +1,9 @@
 # Third-party notices
 
+My eCampus project code is licensed under [GPL-3.0-or-later](LICENSE),
+meaning GNU GPL version 3 or (at your option) any later version. This grant
+does not relicense third-party libraries, fonts, or assets.
+
 ## Bundled libraries and assets
 
 - **Leaflet 1.9.4:** interactive maps. See the [BSD 2-Clause license](app/src/main/assets/leaflet/LICENSE).

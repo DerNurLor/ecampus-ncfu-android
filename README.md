@@ -4,7 +4,7 @@
 
 <h1 align="center">My eCampus</h1>
 <p align="center"><strong>Расписание, учёба и университетские сервисы СКФУ в одном приложении.</strong></p>
-<p align="center"><code>Android 7.0+</code> · <a href="LICENSE">GPL-2.0</a> · <a href="https://github.com/DerNurLor/ecampus-ncfu-android/releases">Релизы</a></p>
+<p align="center"><code>Android 7.0+</code> · <a href="LICENSE">GPL-3.0-or-later</a> · <a href="https://github.com/DerNurLor/ecampus-ncfu-android/releases">Релизы</a></p>
 <p align="center">
   <a href="README.en.md">English</a> ·
   <a href="#скриншоты">Скриншоты</a> ·
@@ -72,4 +72,4 @@ My eCampus не является официальным приложением �
 
 [Сообщить об ошибке](https://github.com/DerNurLor/ecampus-ncfu-android/issues/new/choose) · [Сообщить о проблеме безопасности](SECURITY.md) · [Сторонние компоненты](THIRD_PARTY_NOTICES.md) · [Шаблон политики конфиденциальности для выпуска](store/privacy-policy-template.md)
 
-Код проекта: [GPL-2.0](LICENSE). У сторонних компонентов свои лицензии.
+Код проекта: [GPL-3.0-or-later](LICENSE). У сторонних компонентов свои лицензии.

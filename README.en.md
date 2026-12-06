@@ -4,7 +4,7 @@
 
 <h1 align="center">My eCampus</h1>
 <p align="center"><strong>The NCFU timetable, coursework, and campus services in one Android app.</strong></p>
-<p align="center"><code>Android 7.0+</code> · <a href="LICENSE">GPL-2.0</a> · <a href="https://github.com/DerNurLor/ecampus-ncfu-android/releases">Releases</a></p>
+<p align="center"><code>Android 7.0+</code> · <a href="LICENSE">GPL-3.0-or-later</a> · <a href="https://github.com/DerNurLor/ecampus-ncfu-android/releases">Releases</a></p>
 <p align="center">
   <a href="README.md">Русский</a> ·
   <a href="#screenshots">Screenshots</a> ·
@@ -72,4 +72,4 @@ My eCampus is not an official NCFU app. It uses university services, so changes 
 
 [Report a bug](https://github.com/DerNurLor/ecampus-ncfu-android/issues/new/choose) · [Report a security issue](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Privacy policy template for releases (RU)](store/privacy-policy-template.md)
 
-Project code: [GPL-2.0](LICENSE). Third-party components retain their own licenses.
+Project code: [GPL-3.0-or-later](LICENSE). Third-party components retain their own licenses.

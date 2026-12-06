@@ -52,9 +52,8 @@ The paths below are relative to the app's `assets/pdfjs` folder:
 
 ## Before submitting
 
-1. Confirm the application license with the rights holder. The current repository
-   specifies GPL v2 without an explicit “or later” grant; the app links
-   Apache-2.0 libraries. See [the GNU compatibility guide](https://www.gnu.org/licenses/quick-guide-gplv3.html).
+1. The rights holder approved [GPL-3.0-or-later](../../LICENSE) for the application
+   code. Bundled components retain their [original licenses](../../THIRD_PARTY_NOTICES.md).
 2. Compile the four PDF WebAssembly modules and their matching JavaScript
    glue from pinned sources in the packaging build (or confirm an expressly
    accepted source for the prebuilt dependencies). Run the F-Droid source scan

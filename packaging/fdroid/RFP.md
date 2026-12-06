@@ -1,7 +1,7 @@
 # Request for packaging: My eCampus
 
 Draft for the F-Droid RFP tracker. **Do not mark compliance or submit until the
-license, source-build and release-tag checks in [the packaging guide](README.md)
+source-build and release-tag checks in [the packaging guide](README.md)
 are complete.**
 
 - [ ] The app complies with the F-Droid inclusion criteria.
@@ -14,7 +14,7 @@ are complete.**
 ```yaml
 Categories:
   - Science & Education
-License: # Fill in the confirmed SPDX identifier for the tagged release.
+License: GPL-3.0-or-later
 AuthorName: DerNurLor
 SourceCode: https://github.com/DerNurLor/ecampus-ncfu-android
 IssueTracker: https://github.com/DerNurLor/ecampus-ncfu-android/issues
