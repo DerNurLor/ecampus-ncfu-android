@@ -24,7 +24,7 @@ fun releaseValue(name: String, fallback: String): String =
 android {
     namespace = "ru.ncfu.campus"
     compileSdk = 35
-    buildToolsVersion = "37.0.0"
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = releaseValue("APPLICATION_ID", "ru.ncfu.campus")

@@ -40,7 +40,7 @@ My eCampus — независимый Android-клиент для [eCampus СК�
 
 **Android 7.0 или новее.** Если к [релизу](https://github.com/DerNurLor/ecampus-ncfu-android/releases) приложен APK, скачай его оттуда. Если APK ещё нет, собери отладочную версию:
 
-1. Установи JDK 17, Android SDK Platform 35 и Android SDK Build-Tools 37.0.0.
+1. Установи JDK 17, Android SDK Platform 35 и Android SDK Build-Tools 35.0.0.
 2. Открой проект в Android Studio и укажи путь к установленному SDK или настрой локальный `local.properties`.
 3. Клонируй репозиторий и запусти сборку из корня проекта:
 

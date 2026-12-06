@@ -1,41 +1,27 @@
 # Request for packaging: My eCampus
 
-Draft for the F-Droid RFP tracker. **Do not mark compliance or submit until the
-source-build and release-tag checks in [the packaging guide](README.md)
-are complete.**
-
-- [ ] The app complies with the F-Droid inclusion criteria.
+- [x] The upstream source is available under GPL-3.0-or-later.
+- [x] The original author has confirmed inclusion and the release license.
 - [x] The app is not already in the repository or the request tracker.
-- [x] The upstream source repository includes Fastlane metadata.
-- [ ] The original author has confirmed inclusion and the release license.
+- [x] The upstream repository includes localized Fastlane metadata.
 
-**Application ID:** `ru.ncfu.campus`
+- **Application ID:** `ru.ncfu.campus`
+- **Category:** Science & Education
+- **Summary:** Schedules, grades and campus services for NCFU students
+- **Source and issue tracker:** https://github.com/DerNurLor/ecampus-ncfu-android
+- **Candidate:** 1.1.2 (5) — https://github.com/DerNurLor/ecampus-ncfu-android/tree/v1.1.2-fdroid
+- **Build recipe:** https://github.com/DerNurLor/ecampus-ncfu-android/blob/v1.1.2-fdroid/packaging/fdroid/ru.ncfu.campus.yml
 
-```yaml
-Categories:
-  - Science & Education
-License: GPL-3.0-or-later
-AuthorName: DerNurLor
-SourceCode: https://github.com/DerNurLor/ecampus-ncfu-android
-IssueTracker: https://github.com/DerNurLor/ecampus-ncfu-android/issues
-Changelog: https://github.com/DerNurLor/ecampus-ncfu-android/releases
-AutoName: My eCampus
-RepoType: git
-Repo: https://github.com/DerNurLor/ecampus-ncfu-android.git
-AntiFeatures:
-  NonFreeNet:
-    en-US: Live university data comes from NCFU's online portal; the optional campus map uses 2GIS tiles.
-    ru-RU: Актуальные данные загружаются с портала СКФУ; карта корпусов использует тайлы 2ГИС.
-```
+My eCampus is an unofficial student app for North-Caucasus Federal University.
+The guest mode provides public timetables by group, teacher or classroom.
+Students can also sign in to use grades, the gradebook, messages, notifications
+and course materials. Previously cached data can be viewed offline.
 
-**Why include this app?** Students can browse and cache their timetable and use
-university services from an independent client with a public source repository.
+**Network:** Live data requires NCFU's university portal. The optional campus
+map uses 2GIS tiles. The build recipe proposes `NonFreeNet` for review.
 
-**Summary:** Schedules, grades and campus services for NCFU students
-
-**Description:** My eCampus is an unofficial student app for North-Caucasus
-Federal University. In guest mode, browse the public timetable by group, teacher
-or classroom. Sign in to use student features such as grades, the gradebook,
-messages, notifications and course materials. The app can show previously
-cached data offline. Fresh university data requires the NCFU portal. The
-optional campus map uses 2GIS tiles.
+**Source build:** The recipe removes the prebuilt PDF.js bundle before scanning
+and rebuilds the viewer and all four WebAssembly modules from pinned sources.
+Release builds omit the developer menu and use the portal's manual verification
+prompt. GitHub and F-Droid signatures are not expected to match; the recipe is
+for an F-Droid-signed build, not for verifying the GitHub APK.

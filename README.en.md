@@ -40,7 +40,7 @@ Guest mode provides access to the public timetable and campus map. Grades, priva
 
 **Android 7.0 or later.** Download an APK from [Releases](https://github.com/DerNurLor/ecampus-ncfu-android/releases) if one is attached. Otherwise, build a debug APK:
 
-1. Install JDK 17, Android SDK Platform 35, and Android SDK Build-Tools 37.0.0.
+1. Install JDK 17, Android SDK Platform 35, and Android SDK Build-Tools 35.0.0.
 2. Open the project in Android Studio and point it to your SDK, or configure a local `local.properties` file.
 3. Clone the repository and build from its root:
 

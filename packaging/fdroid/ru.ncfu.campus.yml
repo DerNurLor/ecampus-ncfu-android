@@ -1,0 +1,36 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: Live university data comes from NCFU's online portal; the optional campus map uses 2GIS tiles.
+    ru-RU: Актуальные данные загружаются с портала СКФУ; карта корпусов использует тайлы 2ГИС.
+Categories:
+  - Science & Education
+License: GPL-3.0-or-later
+AuthorName: DerNurLor
+SourceCode: https://github.com/DerNurLor/ecampus-ncfu-android
+IssueTracker: https://github.com/DerNurLor/ecampus-ncfu-android/issues
+Changelog: https://github.com/DerNurLor/ecampus-ncfu-android/releases
+
+AutoName: My eCampus
+
+RepoType: git
+Repo: https://github.com/DerNurLor/ecampus-ncfu-android.git
+
+Builds:
+  - versionName: 1.1.2
+    versionCode: 5
+    commit: v1.1.2-fdroid
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake make gcc pkg-config libssl-dev python3 xz-utils
+    gradle:
+      - yes
+    output: app/build/outputs/apk/release/app-release-unsigned.apk
+    rm:
+      - app/src/main/assets/pdfjs
+    build:
+      - ./packaging/fdroid/build-pdfjs.sh
+
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: 1.1.2
+CurrentVersionCode: 5

@@ -3,10 +3,12 @@
 set -euo pipefail
 
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-source_tree=$(cd -- "${1:?Usage: pdfjs-rebuild.sh <pdf.js-checkout> <output-directory>}" && pwd)
+source_tree=$(cd -- "${1:?Usage: pdfjs-rebuild.sh <pdf.js-checkout> <output-directory> [source-built codecs directory]}" && pwd)
 out=${2:?Output directory is required}
 mkdir -p -- "$out"
 out=$(cd -- "$out" && pwd)
+codecs=""
+if [[ $# -ge 3 ]]; then codecs=$(cd -- "$3" && pwd); fi
 if [[ -n $(ls -A -- "$out") ]]; then
     echo "Output directory must be empty" >&2
     exit 1
@@ -20,6 +22,15 @@ git clone -q --shared --no-checkout -- "$source_tree" "$tmp/source"
 cd -- "$tmp/source"
 git checkout -q --detach "$rev"
 git apply "$project/packaging/fdroid/pdfjs-page-restore.patch"
+
+if [[ -n "$codecs" ]]; then
+    # Replace the exact upstream inputs used by the viewer and worker. Missing
+    # inputs are fatal: do not fall back to any of the upstream binaries.
+    cp -- "$codecs/jbig2/"{jbig2.wasm,jbig2.js,jbig2_nowasm_fallback.js} external/jbig2/
+    cp -- "$codecs/openjpeg/"{openjpeg.wasm,openjpeg.js,openjpeg_nowasm_fallback.js} external/openjpeg/
+    cp -- "$codecs/qcms/"{qcms_bg.wasm,qcms.js,qcms_utils.js} external/qcms/
+    cp -- "$codecs/quickjs/"{quickjs-eval.wasm,quickjs-eval.js} external/quickjs/
+fi
 
 # Keep the UUID shared by the viewer and the core deterministic.
 node --input-type=module - <<'JS'

@@ -29,4 +29,4 @@ cd ecampus-ncfu-android
 
 ## F-Droid
 
-См. [подготовку сборки и черновик заявки](../packaging/fdroid/README.md).
+См. [инструкцию по сборке и текст заявки](../packaging/fdroid/README.md).
