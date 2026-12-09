@@ -1,12 +1,16 @@
 package ru.ncfu.campus.core;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Deque;
@@ -51,7 +55,124 @@ testAcademicSelectionIsolation();
         testNotificationMessageMatching();
         testNotificationChatSessionExpiry();
         testInboxDelivery();
-        System.out.println("CoreTests: 35 passed");
+        testDocumentExportAfterRecreation();
+        testDocumentExportRejectsMissingContent();
+        testDocumentExportPropagatesProviderErrors();
+        testEcampusDownloadFilenames();
+        testExtendedDownloadFilenames();
+        testDownloadFilenameSafety();
+        System.out.println("CoreTests: 41 passed");
+    }
+
+    private static void testEcampusDownloadFilenames() {
+        equal("Лекции_1396273.pdf", AppPolicy.downloadFilename(
+                "attachment; filename=\"%D0%9B%D0%B5%D0%BA%D1%86%D0%B8%D0%B8_1396273.pdf\"",
+                "Курс лекций.pdf"), "eCampus legacy percent-encoded name");
+        equal("Тема + 50%.pdf", AppPolicy.downloadFilename(
+                "attachment; filename=\"Тема + 50%.pdf\"", "Материал.pdf"), "literal Unicode name");
+        equal("report%20+notes.pdf", AppPolicy.downloadFilename(
+                "attachment; filename=report%20+notes.pdf", "Материал.pdf"), "literal ASCII percent name");
+    }
+
+    private static void testExtendedDownloadFilenames() {
+        String basic = "filename=report.pdf";
+        String extended = "FiLeNaMe*=UTF-8'ru'%D0%A2%D0%B5%D0%BC%D0%B0%20+.pdf";
+        equal("Тема +.pdf", AppPolicy.downloadFilename("attachment; " + basic + "; " + extended, null),
+                "extended name after basic");
+        equal("Тема +.pdf", AppPolicy.downloadFilename("attachment; " + extended + "; " + basic, null),
+                "extended name before basic");
+        equal("report.pdf", AppPolicy.downloadFilename("attachment; " + basic + "; filename*=UTF-8''%D0%ZZ", null),
+                "malformed extended name falls back");
+        equal("café.pdf", AppPolicy.downloadFilename("attachment; filename*=ISO-8859-1''caf%E9.pdf", null),
+                "older extended charset");
+        equal("Урок; часть 2.pdf", AppPolicy.downloadFilename(
+                "attachment; filename=\"Урок; часть 2.pdf\"", null), "quoted semicolon");
+    }
+
+    private static void testDownloadFilenameSafety() {
+        equal("Курс лекций.pdf", AppPolicy.downloadFilename("attachment; filename=\"\"", "Курс лекций.pdf"),
+                "empty filename uses label");
+        equal("_лекции.pdf", AppPolicy.downloadFilename("attachment; filename*=UTF-8''..%2Fлекции.pdf", null),
+                "encoded separators sanitized after decoding");
+        String longName = AppPolicy.downloadFilename("attachment; filename=\"" + "я".repeat(160) + ".pdf\"", null);
+        check(longName.endsWith(".pdf"), "long filename keeps extension");
+        check(longName.getBytes(StandardCharsets.UTF_8).length <= 240, "long filename fits Android filesystem");
+    }
+
+    private static void testDocumentExportAfterRecreation() throws Exception {
+        Path root = Files.createTempDirectory("document-export");
+        Path cache = root.resolve("cache");
+        Path target = root.resolve("exported.pdf");
+        Path staged = null;
+        try {
+            byte[] expected = new byte[105_321];
+            for (int i = 0; i < expected.length; i++) expected[i] = (byte) (i * 13 + 19);
+            staged = DocumentFileWriter.stage(cache.toFile(),
+                    new DownloadedFile(expected, "application/pdf", null)).toPath();
+            Files.createFile(target); // The system picker creates an empty entry first.
+
+            // Recreate the pending source using only the file name saved by the Activity.
+            Path restored = cache.resolve(staged.getFileName().toString());
+            equal((long) expected.length, DocumentFileWriter.copy(restored.toFile(),
+                    () -> Files.newOutputStream(target)), "saved file size");
+            check(Arrays.equals(expected, Files.readAllBytes(target)), "saved file bytes");
+        } finally {
+            if (staged != null) Files.deleteIfExists(staged);
+            Files.deleteIfExists(target);
+            Files.deleteIfExists(cache);
+            Files.delete(root);
+        }
+    }
+
+    private static void testDocumentExportRejectsMissingContent() throws Exception {
+        Path root = Files.createTempDirectory("empty-document");
+        Path empty = Files.createFile(root.resolve("empty"));
+        try {
+            expectExportFailure("Empty download", () -> DocumentFileWriter.stage(root.toFile(),
+                    new DownloadedFile(new byte[0], "application/pdf", null)));
+            DocumentFileWriter.Destination neverOpen = () -> {
+                throw new AssertionError("an invalid source must not open the destination");
+            };
+            expectExportFailure("No file to save", () -> DocumentFileWriter.copy(empty.toFile(), neverOpen));
+            expectExportFailure("No file to save", () -> DocumentFileWriter.copy(null, neverOpen));
+        } finally {
+            Files.delete(empty);
+            Files.delete(root);
+        }
+    }
+
+    private static void testDocumentExportPropagatesProviderErrors() throws Exception {
+        Path source = Files.createTempFile("document-source", ".pdf");
+        try {
+            Files.write(source, new byte[] {1, 2, 3});
+            expectExportFailure("Destination unavailable",
+                    () -> DocumentFileWriter.copy(source.toFile(), () -> null));
+            expectExportFailure("Write failed", () -> DocumentFileWriter.copy(source.toFile(),
+                    () -> new OutputStream() {
+                        @Override public void write(int value) throws IOException {
+                            throw new IOException("Write failed");
+                        }
+                    }));
+            expectExportFailure("Close failed", () -> DocumentFileWriter.copy(source.toFile(),
+                    () -> new OutputStream() {
+                        @Override public void write(int value) {}
+                        @Override public void close() throws IOException { throw new IOException("Close failed"); }
+                    }));
+        } finally {
+            Files.delete(source);
+        }
+    }
+
+    @FunctionalInterface
+    private interface ExportAction { void run() throws IOException; }
+
+    private static void expectExportFailure(String message, ExportAction action) throws IOException {
+        try {
+            action.run();
+            throw new AssertionError("Expected failed export: " + message);
+        } catch (IOException e) {
+            equal(message, e.getMessage(), "export failure");
+        }
     }
 
     private static void testAdvertisedCourseMaterialsContract() throws Exception {

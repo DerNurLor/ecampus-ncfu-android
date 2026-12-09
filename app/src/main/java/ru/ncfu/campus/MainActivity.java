@@ -45,10 +45,18 @@ public final class MainActivity extends Activity {
     private String renewalLogin="",renewalPassword="";
     private String scheduleGroup; private long scheduleGroupId; private int scheduleTargetType=ScheduleTarget.GROUP; private Calendar scheduleDate; private ScheduleWeek scheduleWeek; private boolean scheduleCached; private int scheduleView; private int scheduleRequestSerial;
     private int academicTab; private String academicSearch="",academicFilter="Все"; private int academicSort; private boolean academicSearchOpen; private LinearLayout academicCourseList;
-    private int eventsFilter; private LinearLayout appearanceAccentRow,appearanceCustomEditor; private Button appearancePreviewButton; private final List<View> appearanceThemeCards=new ArrayList<>(); private Button pendingOfficeFile; private DownloadedFile pendingMaterialDownload; private String pendingMaterialName;
+    private int eventsFilter; private LinearLayout appearanceAccentRow,appearanceCustomEditor; private Button appearancePreviewButton; private final List<View> appearanceThemeCards=new ArrayList<>(); private Button pendingOfficeFile; private File pendingMaterialFile;
+    private static final int SAVE_MATERIAL = 82;
+    private static final String PENDING_MATERIAL = "pending_material";
+    private boolean materialSavePreparing;
     private long gradebookEducationId; private String gradebookProgram="",gradebookYear="",gradebookTerm=""; private int gradebookOrigin=SERVICES,profileOrigin=SERVICES; private boolean exactAlarmPrompted;
 
-    @Override protected void onCreate(Bundle state){AppTheme.apply(this);super.onCreate(state);applyPalette();getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){rootBackCallback=this::handleBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,rootBackCallback);}cache=new SessionCache(this);inboxLaunchPending=CampusInboxJob.OPEN.equals(getIntent().getAction())&&!cache.guestMode()&&cache.hasAccount();academicTab=cache.academicTab();scheduleView=cache.scheduleView();ScheduleSyncJob.ensure(this);if(cache.guestMode()){showSchedule();}else if(cache.hasAccount()){restoreCachedAccount();showSchedule();restoreSession();}else{showLogin();}new Handler(Looper.getMainLooper()).postDelayed(this::requestRequiredPermissions,700);}
+    @Override protected void onCreate(Bundle state){AppTheme.apply(this);super.onCreate(state);
+        if (state != null) {
+            String stagedName = state.getString(PENDING_MATERIAL);
+            if (stagedName != null) pendingMaterialFile = new File(materialExportCache(), stagedName);
+        }
+        applyPalette();getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){rootBackCallback=this::handleBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,rootBackCallback);}cache=new SessionCache(this);inboxLaunchPending=CampusInboxJob.OPEN.equals(getIntent().getAction())&&!cache.guestMode()&&cache.hasAccount();academicTab=cache.academicTab();scheduleView=cache.scheduleView();ScheduleSyncJob.ensure(this);if(cache.guestMode()){showSchedule();}else if(cache.hasAccount()){restoreCachedAccount();showSchedule();restoreSession();}else{showLogin();}new Handler(Looper.getMainLooper()).postDelayed(this::requestRequiredPermissions,700);}
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if(!CampusInboxJob.OPEN.equals(intent.getAction())||cache==null||cache.guestMode()||!cache.hasAccount())return;
@@ -614,7 +622,29 @@ public final class MainActivity extends Activity {
     private String[][] officeFields(int id){switch(id){case 1:return fields("Телефон:text|Электронная почта:email|Причина:text|Срок предоставления академического отпуска:text|Скан паспорта:file|Подтверждающий документ:file|Заявление:file");case 2:return fields("Телефон:text|Электронная почта:email|Причина:text|Скан паспорта:file|Подтверждающий документ:file|Заявление:file");case 5:return fields("Телефон:text|Электронная почта:email|Причина:text|Дата отчисления:date|Заявление:file|Скан паспорта обучающегося:file");case 6:return fields("Телефон:text|Электронная почта:email|Место предоставления:text|Место получения готовых копий:text|Заявление:file");case 7:return fields("Телефон:text|Электронная почта:email|Причина потери документа:text|Место получения готовой копии:text|Фотография:file");case 9:return fields("Телефон:text|Электронная почта:email|Количество справок:text|Место предоставления справки:text|Место получения:text");case 10:case 11:return fields("Телефон:text|Электронная почта:email|Количество справок:text|Место получения:text");case 13:return fields("Телефон:text|Электронная почта:email|Скан паспорта обучающегося:file|Заявление:file");case 21:return fields("Телефон:text|Электронная почта:email|Вид заявки:text|Подтверждающий документ:file");case 25:return fields("Телефон:text|Электронная почта:email|Период:text|Место получения:text");case 26:return fields("Телефон:text|Электронная почта:email|Место получения справки:text|Заявление:file|Паспорт оплатившего услугу:file|Паспорт обучающегося:file|Паспорт супруга или супруги:file|Свидетельство о браке:file");case 28:return fields("Телефон:text|Электронная почта:email");case 29:return fields("Телефон:text|Электронная почта:email|Срок получения доходов:text|Количество справок:text|Место получения:text");case 30:return fields("Телефон:text|Электронная почта:email|Заявление:file|Паспорт обучающегося:file|Договор об образовании:file|Сертификат материнского капитала:file|Выписка об остатке средств:file");case 31:return fields("Телефон:text|Электронная почта:email|Место предоставления:text|Листок нетрудоспособности:file");case 33:return fields("Телефон:text|Электронная почта:email|Адрес в Ставрополе:text|Цель выезда:text|Место выезда:text|Дата выезда:date|Дата возвращения:date|Адрес проживания в поездке:text|Паспорт:file|Миграционная карта:file|Действующая регистрация:file|Основание выезда:file");default:return fields("Телефон:text|Электронная почта:email");}}
     private String[][] fields(String source){String[] parts=source.split("\\|");String[][] result=new String[parts.length][2];for(int i=0;i<parts.length;i++)result[i]=parts[i].split(":",2);return result;}
     private void showOfficeRequestForm(int id,String title,org.json.JSONObject student){build(title,"Форма студенческого офиса",SERVICES);backAction=this::showStudentOffice;back("К услугам",backAction);if(student!=null)notice(joinParts(firstText(student,"Specialty"),firstText(student,"Group"),firstText(student,"Course")));List<EditText> required=new ArrayList<>();List<Button> files=new ArrayList<>();for(String[] spec:officeFields(id)){body.addView(caption(spec[0].toUpperCase(new Locale("ru"))),row(5));if("file".equals(spec[1])){Button file=outline("Выбрать файл");files.add(file);file.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);file.setOnClickListener(v->{pendingOfficeFile=file;Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,81);});body.addView(file,new LinearLayout.LayoutParams(-1,dp(48)));}else{int input="email".equals(spec[1])?InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:"date".equals(spec[1])?InputType.TYPE_CLASS_DATETIME:InputType.TYPE_CLASS_TEXT;EditText value=field(spec[0],input);required.add(value);body.addView(value,fieldParams());}}Button send=primary("Отправить");send.setOnClickListener(v->validateLocalForm(required,files));body.addView(send,margin(-1,dp(50),0,18,0,8));notice("Проверочный режим: кнопка проверяет форму, но сетевой запрос не выполняется.");busy(false,"Черновик заявки");}
-    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==81&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&pendingOfficeFile!=null){String name=data.getData().getLastPathSegment();pendingOfficeFile.setText(or(name,"Файл выбран"));pendingOfficeFile.setTag(data.getData());pendingOfficeFile=null;}if(requestCode==82){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&pendingMaterialDownload!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){out.write(pendingMaterialDownload.content());Toast.makeText(this,"Файл сохранён",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"Не удалось сохранить файл",Toast.LENGTH_LONG).show();}}pendingMaterialDownload=null;pendingMaterialName=null;}}
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (pendingMaterialFile != null) state.putString(PENDING_MATERIAL, pendingMaterialFile.getName());
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        Uri uri = data == null ? null : data.getData();
+        if (requestCode == 81 && resultCode == RESULT_OK && uri != null && pendingOfficeFile != null) {
+            pendingOfficeFile.setText(or(uri.getLastPathSegment(), "Файл выбран"));
+            pendingOfficeFile.setTag(uri);
+            pendingOfficeFile = null;
+        }
+        if (requestCode == SAVE_MATERIAL) {
+            File source = pendingMaterialFile;
+            pendingMaterialFile = null;
+            if (resultCode == RESULT_OK && uri != null) {
+                DocumentExport.save(this, uri, source, true);
+            } else if (source != null) {
+                source.delete();
+            }
+        }
+    }
     private static final class TransferDraft {org.json.JSONArray cities,levels,forms,specialties,courses,finances;org.json.JSONObject city,level,form,specialty,course,finance;}
     private TransferDraft transferDraft;
     private boolean teacherScheduleOrigin;
@@ -688,9 +718,56 @@ public final class MainActivity extends Activity {
     private void downloadLessonMaterial(LessonMaterial material){busy(true,"Скачиваем материал…");network.execute(()->{try{DownloadedFile data=api.getLessonMaterial(material);File dir=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);if(dir==null)throw new IOException("Каталог загрузок недоступен");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог загрузок");String fallback=or(material.name(),"Материал")+extensionFor(data.contentType());File target=new File(dir,filename(data.contentDisposition(),fallback));try(FileOutputStream out=new FileOutputStream(target)){out.write(data.content());}runOnUiThread(()->{busy(false,"Материал скачан");openDownloadedFile(target,data.contentType());});}catch(Exception e){error("Не удалось скачать материал",e,()->downloadLessonMaterial(material));}});}
     private void addProgramMaterialRow(LinearLayout list,CourseResources.Link link){LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(10),dp(2),dp(10));row.setClickable(true);row.setFocusable(true);row.setContentDescription("Открыть "+link.name());row.setBackground(round(SURFACE_VARIANT,12,0,0));row.setOnClickListener(v->downloadProgramMaterial(link));LinearLayout labels=column();labels.addView(text(link.name(),15,INK,Typeface.BOLD),row(0));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));ImageButton download=fabButton(R.drawable.ic_download,PRIMARY,Color.TRANSPARENT,0,44);download.setContentDescription("Сохранить файл "+link.name());download.setOnClickListener(v->prepareProgramMaterialSave(link));row.addView(download,new LinearLayout.LayoutParams(dp(44),dp(48)));list.addView(row,new LinearLayout.LayoutParams(-1,-2));View divider=new View(this);divider.setBackgroundColor(BORDER);list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void downloadProgramMaterial(CourseResources.Link link){busy(true,"Скачиваем материал…");network.execute(()->{try{DownloadedFile data=api.getProgramMaterial(link.url());File dir=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);if(dir==null)throw new IOException("Каталог загрузок недоступен");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог загрузок");String fallback=link.name()+extensionFor(data.contentType());File target=new File(dir,filename(data.contentDisposition(),fallback));try(FileOutputStream out=new FileOutputStream(target)){out.write(data.content());}runOnUiThread(()->{busy(false,"Материал скачан");openDownloadedFile(target,data.contentType());});}catch(Exception e){error("Не удалось скачать материал",e,()->downloadProgramMaterial(link));}});}
-    private void prepareLessonMaterialSave(LessonMaterial material,String name){busy(true,"Подготавливаем файл…");network.execute(()->{try{DownloadedFile data=api.getLessonMaterial(material);runOnUiThread(()->chooseMaterialDestination(data,name));}catch(Exception e){error("Не удалось подготовить файл",e,()->prepareLessonMaterialSave(material,name));}});}
-    private void prepareProgramMaterialSave(CourseResources.Link link){busy(true,"Подготавливаем файл…");network.execute(()->{try{DownloadedFile data=api.getProgramMaterial(link.url());runOnUiThread(()->chooseMaterialDestination(data,link.name()));}catch(Exception e){error("Не удалось подготовить файл",e,()->prepareProgramMaterialSave(link));}});}
-    private void chooseMaterialDestination(DownloadedFile data,String fallback){busy(false,"Выберите папку для файла");pendingMaterialDownload=data;pendingMaterialName=filename(data.contentDisposition(),fallback+extensionFor(data.contentType()));Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(or(data.contentType(),"application/octet-stream")).putExtra(Intent.EXTRA_TITLE,pendingMaterialName).addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(intent,82);}
+    private void prepareLessonMaterialSave(LessonMaterial material, String name) {
+        prepareMaterialSave(() -> api.getLessonMaterial(material), name);
+    }
+
+    private void prepareProgramMaterialSave(CourseResources.Link link) {
+        prepareMaterialSave(() -> api.getProgramMaterial(link.url()), link.name());
+    }
+
+    private File materialExportCache() {
+        return new File(getCacheDir(), "document-exports");
+    }
+
+    private void prepareMaterialSave(Callable<DownloadedFile> fetch, String fallback) {
+        if (materialSavePreparing || pendingMaterialFile != null) return;
+        materialSavePreparing = true;
+        busy(true, "Подготавливаем файл…");
+        network.execute(() -> {
+            try {
+                DownloadedFile data = fetch.call();
+                String mime = data.contentType();
+                String name = filename(data.contentDisposition(), fallback + extensionFor(mime));
+                File staged = DocumentFileWriter.stage(materialExportCache(), data);
+                runOnUiThread(() -> chooseMaterialDestination(staged, mime, name));
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    materialSavePreparing = false;
+                    if (!isDestroyed() && !isFinishing()) {
+                        error("Не удалось подготовить файл", e, () -> prepareMaterialSave(fetch, fallback));
+                    }
+                });
+            }
+        });
+    }
+
+    private void chooseMaterialDestination(File staged, String mime, String name) {
+        materialSavePreparing = false;
+        if (isDestroyed() || isFinishing()) {
+            staged.delete();
+            return;
+        }
+        busy(false, "Выберите папку для файла");
+        pendingMaterialFile = staged;
+        try {
+            startActivityForResult(DocumentExport.createDocument(mime, name), SAVE_MATERIAL);
+        } catch (ActivityNotFoundException e) {
+            pendingMaterialFile = null;
+            staged.delete();
+            Toast.makeText(this, "Не найдено приложение для выбора папки", Toast.LENGTH_LONG).show();
+        }
+    }
     private void addMaterialLinkRow(LinearLayout list,CourseResources.Link link,String kind){LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(2),dp(10),dp(2),dp(10));LinearLayout labels=column();labels.addView(text(or(link.name(),"Материал"),15,INK,Typeface.BOLD),row(4));labels.addView(text(kind,12,MUTED,0),row(0));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));ImageButton open=fabButton(R.drawable.ic_open_in_new,PRIMARY,Color.TRANSPARENT,0,44);open.setContentDescription("Открыть "+or(link.name(),"материал"));open.setOnClickListener(v->open(link.url()));row.addView(open,new LinearLayout.LayoutParams(dp(44),dp(48)));list.addView(row,new LinearLayout.LayoutParams(-1,-2));View divider=new View(this);divider.setBackgroundColor(BORDER);list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
     private void saveLessonFile(Lesson lesson,DownloadedFile data){busy(true,"Сохраняем материал…");network.execute(()->{try{File dir=getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);if(dir==null)throw new IOException("Каталог загрузок недоступен");if(!dir.exists()&&!dir.mkdirs())throw new IOException("Не удалось создать каталог загрузок");String fallback="Материал-"+lesson.id()+extensionFor(data.contentType());File target=new File(dir,filename(data.contentDisposition(),fallback));try(FileOutputStream out=new FileOutputStream(target)){out.write(data.content());}runOnUiThread(()->{busy(false,"Материал скачан");openDownloadedFile(target,data.contentType());});}catch(Exception e){error("Не удалось скачать материал",e,()->saveLessonFile(lesson,data));}});}
     private String humanFileSize(long bytes){if(bytes<1024)return bytes+" Б";double value=bytes/1024d;if(value<1024)return String.format(Locale.US,"%.1f КБ",value);return String.format(Locale.US,"%.1f МБ",value/1024d);}
@@ -741,6 +818,8 @@ public final class MainActivity extends Activity {
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}private String or(String value,String fallback){return value==null||value.trim().isEmpty()?fallback:value;}private String summary(Enrollment e){return or(e.name(),"Учебная программа")+(e.groupName().isEmpty()?"":"\nГруппа "+e.groupName());}private String score(Course c){return String.format(Locale.US,"%.1f / %.1f",c.currentRating(),c.maxRating());}private String number(Double value){return value==null?"":value==Math.rint(value)?String.valueOf(value.longValue()):String.format(Locale.US,"%.1f",value);}private String lessonDate(String value){if(value==null)return "";String clean=value.trim();String[] patterns={"yyyy-MM-dd","dd.MM.yyyy","yyyy-MM-dd'T'HH:mm:ss","dd.MM.yyyy H:mm:ss"};for(String pattern:patterns)try{java.text.SimpleDateFormat source=new java.text.SimpleDateFormat(pattern,Locale.US);source.setLenient(false);Date parsed=source.parse(clean);if(parsed!=null)return new java.text.SimpleDateFormat("d MMMM yyyy",new Locale("ru")).format(parsed);}catch(Exception ignored){}return clean;}private String plain(String html){return html==null?"":html.replaceAll("(?s)<[^>]+>"," ").replaceAll("\\s+"," ").replace("&nbsp;"," ").trim();}
     private Calendar day(Calendar base,int offset){Calendar value=(Calendar)base.clone();value.add(Calendar.DAY_OF_MONTH,offset);return value;}private boolean sameDay(Calendar a,Calendar b){return a.get(Calendar.YEAR)==b.get(Calendar.YEAR)&&a.get(Calendar.DAY_OF_YEAR)==b.get(Calendar.DAY_OF_YEAR);}private String isoDate(Calendar c){return format(c,"yyyy-MM-dd",Locale.US);}private String dateLabel(Calendar c){return format(c,"d MMM",new Locale("ru"));}private String fullDate(Calendar c){String value=format(c,"EEEE, d MMMM",new Locale("ru"));return value.substring(0,1).toUpperCase(new Locale("ru"))+value.substring(1);}private String shortDay(Calendar c){String[] names={"Вс","Пн","Вт","Ср","Чт","Пт","Сб"};return names[c.get(Calendar.DAY_OF_WEEK)-1];}private String format(Calendar c,String pattern,Locale locale){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat(pattern,locale);f.setTimeZone(TimeZone.getTimeZone("Europe/Moscow"));return f.format(c.getTime());}private String joinParts(String... values){StringBuilder b=new StringBuilder();for(String value:values)if(value!=null&&!value.trim().isEmpty()){if(b.length()>0)b.append("  ·  ");b.append(value.trim());}return b.toString();}
     private String join(List<String> lines){StringBuilder b=new StringBuilder();for(String s:lines){if(b.length()>0)b.append("\n\u001e\n");b.append(s);}return b.toString();}private List<String> split(String saved){List<String> out=new ArrayList<>();for(String s:saved.split("\\n\\u001e\\n"))if(!s.trim().isEmpty())out.add(s);return out;}
-    private String filename(String disposition,String fallback){String v=or(fallback,"payment-document");if(disposition!=null){java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?i)filename\\*?=(?:UTF-8''|[\\\"]?)([^\\\";]+)").matcher(disposition);if(m.find())v=m.group(1);}return AppPolicy.safeFilename(v);}
+    private String filename(String disposition,String fallback) {
+        return AppPolicy.downloadFilename(disposition, or(fallback, "payment-document"));
+    }
     @Override protected void onDestroy(){hideSkeleton();api.signOut();network.shutdownNow();super.onDestroy();}
 }

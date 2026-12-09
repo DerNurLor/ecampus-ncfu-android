@@ -1,5 +1,8 @@
 package ru.ncfu.campus.core;
 
+import java.io.IOException;
+import java.io.OutputStream;
+
 public final class DownloadedFile {
     private final byte[] content;
     private final String contentType;
@@ -9,6 +12,8 @@ public final class DownloadedFile {
         this.contentDisposition = contentDisposition;
     }
     public byte[] content() { return content.clone(); }
+    int size() { return content.length; }
+    void writeTo(OutputStream output) throws IOException { output.write(content); }
     public String contentType() { return contentType; }
     public String contentDisposition() { return contentDisposition; }
 }
