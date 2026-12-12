@@ -102,9 +102,9 @@ public final class CampusInboxJob extends JobService {
         String cookies = cache.cookies(), login = cache.login();
         if (cookies.isEmpty() || cache.guestMode()) return false;
         NotificationManager manager = manager(this);
-        if (!manager.areNotificationsEnabled() || (Build.VERSION.SDK_INT >= 26
-                && manager.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE))
-            return false;
+        boolean delivery = manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26
+                || manager.getNotificationChannel(CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE);
+        if (!delivery && !CampusWidgets.hasVisibleInbox(this)) return false;
         try {
             EcampusApi api = new EcampusApi(new JdkHttpTransport(8_000, 15_000));
             api.restoreSession(cookies);
@@ -112,6 +112,8 @@ public final class CampusInboxJob extends JobService {
             synchronized (DELIVERY_LOCK) {
                 if (Thread.currentThread().isInterrupted() || cache.guestMode()
                         || !login.equals(cache.login()) || !cookies.equals(cache.cookies())) return false;
+                cache.saveWidgetInbox(snapshot);
+                if (!delivery) return false;
                 Set<String> seen = cache.inboxSeen();
                 Set<String> known = seen == null ? new HashSet<>() : new HashSet<>(seen);
                 for (CampusNotification item : InboxDelivery.newUnread(snapshot, seen)) {

@@ -28,19 +28,22 @@ final class SessionCache {
     // Match the proven backend session window; the server remains authoritative.
     private static final long SESSION_TTL = 3L * 60L * 60L * 1000L;
     private final SharedPreferences prefs;
-    SessionCache(Context context) { prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private final Context context;
+    SessionCache(Context context) { this.context = context.getApplicationContext(); prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     void save(String cookies, String studiesJson) {
         prefs.edit().putString("cookies", encrypt(cookies)).putString("studies", encrypt(studiesJson))
                 .putLong("expires", System.currentTimeMillis() + SESSION_TTL).apply();
+        CampusWidgets.refresh(context);
     }
     void saveCredentials(String login,String password){prefs.edit().putString("login",encrypt(login)).putString("password",encrypt(password)).apply();}
     String login(){return decrypt(prefs.getString("login",""));}
     String password(){return decrypt(prefs.getString("password",""));}
     boolean hasCredentials(){return !login().isEmpty()&&!password().isEmpty();}
     String cookies() { return decrypt(prefs.getString("cookies", "")); }
+    boolean hasWidgetAccount() { return !guestMode() && !prefs.getString("studies", "").isEmpty(); }
     String studies() { return decrypt(prefs.getString("studies", "")); }
-    void saveCourses(long studentId,long termId,String json){prefs.edit().putString(coursesKey(studentId,termId),encrypt(json)).apply();}
+    void saveCourses(long studentId,long termId,String json){prefs.edit().putString(coursesKey(studentId,termId),encrypt(json)).apply();CampusWidgets.refresh(context);}
     String courses(long studentId,long termId){return decrypt(prefs.getString(coursesKey(studentId,termId),""));}
     void saveLessons(long studentId,long lessonTypeId,String json){
         List<String> requests=lessonRequests();String request=studentId+":"+lessonTypeId;if(!requests.contains(request))requests.add(request);
@@ -48,16 +51,16 @@ final class SessionCache {
     }
     String lessons(long studentId,long lessonTypeId){return decrypt(prefs.getString(lessonsKey(studentId,lessonTypeId),""));}
     List<String> lessonRequests(){String saved=decrypt(prefs.getString("lesson_requests",""));if(saved.isEmpty())return new ArrayList<>();return new ArrayList<>(Arrays.asList(saved.split("\\n")));}
-    void saveGradebook(String json){prefs.edit().putString("gradebook",encrypt(json)).apply();}
+    void saveGradebook(String json){prefs.edit().putString("gradebook",encrypt(json)).apply();CampusWidgets.refresh(context);}
     String gradebook(){return decrypt(prefs.getString("gradebook",""));}
-    void saveStudentCard(ProfileEducation value){if(value==null)return;try{JSONObject json=new JSONObject();json.put("fullName",value.fullName());json.put("specialty",value.specialty());json.put("entranceYear",value.entranceYear());json.put("course",value.course());json.put("studyPeriod",value.studyPeriod());json.put("studyForm",value.studyForm());json.put("educationLevel",value.educationLevel());json.put("institute",value.institute());json.put("department",value.department());prefs.edit().putString("student_card",encrypt(json.toString())).apply();}catch(Exception ignored){}}
+    void saveStudentCard(ProfileEducation value){if(value==null)return;try{JSONObject json=new JSONObject();json.put("fullName",value.fullName());json.put("specialty",value.specialty());json.put("entranceYear",value.entranceYear());json.put("course",value.course());json.put("studyPeriod",value.studyPeriod());json.put("studyForm",value.studyForm());json.put("educationLevel",value.educationLevel());json.put("institute",value.institute());json.put("department",value.department());prefs.edit().putString("student_card",encrypt(json.toString())).apply();CampusWidgets.refresh(context);}catch(Exception ignored){}}
     StudentCardData studentCard(){String value=decrypt(prefs.getString("student_card",""));if(value.isEmpty())return null;try{JSONObject json=new JSONObject(value);return new StudentCardData(json.optString("fullName"),json.optString("specialty"),json.optString("entranceYear"),json.optString("course"),json.optString("studyPeriod"),json.optString("studyForm"),json.optString("educationLevel"),json.optString("institute"),json.optString("department"));}catch(Exception ignored){return null;}}
     void saveProfilePhoto(byte[] value){if(value==null||value.length==0)return;prefs.edit().putString("profile_photo",encrypt(Base64.encodeToString(value,Base64.NO_WRAP))).apply();}
     byte[] profilePhoto(){String value=decrypt(prefs.getString("profile_photo",""));if(value.isEmpty())return new byte[0];try{return Base64.decode(value,Base64.NO_WRAP);}catch(IllegalArgumentException ignored){return new byte[0];}}
     boolean hasAccount(){return !studies().isEmpty()||scheduleGroupId()!=0;}
-    void setGuestMode(boolean value){prefs.edit().putBoolean("guest_mode",value).apply();}
+    void setGuestMode(boolean value){prefs.edit().putBoolean("guest_mode",value).apply();if(value)CampusWidgets.clearPersonal(context);else CampusWidgets.refresh(context);}
     boolean guestMode(){return prefs.getBoolean("guest_mode",false);}
-    void saveAcademicSelection(long studentId,long termId,int tab){prefs.edit().putLong("academic_student_id",studentId).putLong("academic_term_id",termId).putInt("academic_tab",tab).apply();}
+    void saveAcademicSelection(long studentId,long termId,int tab){prefs.edit().putLong("academic_student_id",studentId).putLong("academic_term_id",termId).putInt("academic_tab",tab).apply();CampusWidgets.refresh(context);}
     long academicStudentId(){return prefs.getLong("academic_student_id",0);}
     long academicTermId(){return prefs.getLong("academic_term_id",0);}
     int academicTab(){return prefs.getInt("academic_tab",0);}
@@ -70,9 +73,9 @@ final class SessionCache {
     void expireSession(){prefs.edit().remove("cookies").remove("expires").apply();}
     void saveSchedule(String value) { prefs.edit().putString("schedule", encrypt(value)).apply(); }
     String schedule() { return decrypt(prefs.getString("schedule", "")); }
-    void saveSchedule(String group,int week,String value){prefs.edit().putString(scheduleKey(group,week),encrypt(value)).apply();}
     synchronized void saveScheduleUpdate(String group,int week,String value,List<String> additions){
-        SharedPreferences.Editor edit=prefs.edit().putString(scheduleKey(group,week),encrypt(value));
+        SharedPreferences.Editor edit=prefs.edit().putString(scheduleKey(group,week),encrypt(value))
+                .putLong(scheduleKey(group,week)+"_saved_at",System.currentTimeMillis());
         if(additions!=null&&!additions.isEmpty()){
             List<String> values=events();
             for(String addition:additions)if(!values.contains(addition))values.add(0,addition.replace('\n',' '));
@@ -80,9 +83,11 @@ final class SessionCache {
             edit.putString("activity_events",encrypt(android.text.TextUtils.join("\n",values)));
         }
         edit.apply();
+        CampusWidgets.refresh(context);
     }
+    long scheduleStoredAt(String group,int week){return prefs.getLong(scheduleKey(group,week)+"_saved_at",0);}
     String schedule(String group,int week){return decrypt(prefs.getString(scheduleKey(group,week),""));}
-    void saveScheduleGroup(String group){prefs.edit().putString("ecampus_schedule_group",encrypt(group)).apply();}
+    void saveScheduleGroup(String group){prefs.edit().putString("ecampus_schedule_group",encrypt(group)).apply();CampusWidgets.refresh(context);}
     String scheduleGroup(){return decrypt(prefs.getString("ecampus_schedule_group",""));}
     void saveScheduleGroupId(long id){prefs.edit().putLong("ecampus_schedule_group_id",id).apply();}
     long scheduleGroupId(){return prefs.getLong("ecampus_schedule_group_id",0);}
@@ -95,14 +100,34 @@ final class SessionCache {
     List<ReminderData> reminders(){List<ReminderData> out=new ArrayList<>();String saved=decrypt(prefs.getString("scheduled_reminders",""));if(saved.isEmpty())return out;for(String line:saved.split("\n")){String[] p=line.split("\u001f",5);try{if(p.length==5)out.add(new ReminderData(Integer.parseInt(p[0]),Long.parseLong(p[1]),p[2],p[3],p[4]));}catch(NumberFormatException ignored){}}return out;}
     void addReminder(ReminderData value){List<ReminderData> values=reminders();removeReminderFrom(values,value.id);values.add(value);saveReminders(values);}
     void removeReminder(int id){List<ReminderData> values=reminders();removeReminderFrom(values,id);saveReminders(values);}
-    void saveReminders(List<ReminderData> values){List<String> lines=new ArrayList<>();for(ReminderData v:values)lines.add(v.id+"\u001f"+v.trigger+"\u001f"+clean(v.title)+"\u001f"+clean(v.detail)+"\u001f"+clean(v.event));prefs.edit().putString("scheduled_reminders",encrypt(android.text.TextUtils.join("\n",lines))).apply();}
+    void saveReminders(List<ReminderData> values){List<String> lines=new ArrayList<>();for(ReminderData v:values)lines.add(v.id+"\u001f"+v.trigger+"\u001f"+clean(v.title)+"\u001f"+clean(v.detail)+"\u001f"+clean(v.event));prefs.edit().putString("scheduled_reminders",encrypt(android.text.TextUtils.join("\n",lines))).apply();CampusWidgets.refresh(context);}
     private void removeReminderFrom(List<ReminderData> values,int id){for(int i=values.size()-1;i>=0;i--)if(values.get(i).id==id)values.remove(i);}
     private String clean(String value){return value==null?"":value.replace('\n',' ').replace('\u001f',' ');}
-    void saveWidget(String title,String detail,String room,long updated){prefs.edit().putString("widget_title",encrypt(title)).putString("widget_detail",encrypt(detail)).putString("widget_room",encrypt(room)).putLong("widget_updated",updated).apply();}
-    String widgetTitle(){return decrypt(prefs.getString("widget_title",""));}
-    String widgetDetail(){return decrypt(prefs.getString("widget_detail",""));}
-    String widgetRoom(){return decrypt(prefs.getString("widget_room",""));}
-    long widgetUpdated(){return prefs.getLong("widget_updated",0);}
+    void saveWidgetInbox(java.util.List<ru.ncfu.campus.core.CampusNotification> notifications) {
+        int unread = 0, chats = 0;
+        for (ru.ncfu.campus.core.CampusNotification notification : notifications) if (notification.unread) {
+            unread++;
+            if (!notification.chatKey.isEmpty()) chats++;
+        }
+        prefs.edit().putString("widget_inbox_count",encrypt(Integer.toString(unread)))
+                .putString("widget_inbox_total",encrypt(Integer.toString(notifications.size())))
+                .putString("widget_inbox_chats",encrypt(Integer.toString(chats)))
+                .putLong("widget_inbox_time",System.currentTimeMillis()).apply();
+        CampusWidgets.refresh(context);
+    }
+    int widgetUnread() {
+        try { return Integer.parseInt(decrypt(prefs.getString("widget_inbox_count",""))); }
+        catch (NumberFormatException ignored) { return -1; }
+    }
+    int widgetInboxTotal() {
+        try { return Integer.parseInt(decrypt(prefs.getString("widget_inbox_total",""))); }
+        catch (NumberFormatException ignored) { return -1; }
+    }
+    int widgetInboxChats() {
+        try { return Integer.parseInt(decrypt(prefs.getString("widget_inbox_chats",""))); }
+        catch (NumberFormatException ignored) { return -1; }
+    }
+    long widgetInboxTime() { return prefs.getLong("widget_inbox_time",0); }
     int reminderDefault(){return prefs.getInt("reminder_default_minutes",15);}
     void saveReminderDefault(int minutes){prefs.edit().putInt("reminder_default_minutes",minutes).apply();}
     int subjectReminderDefault(String subject){return prefs.getInt(subjectReminderKey(subject),0);}

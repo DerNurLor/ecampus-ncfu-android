@@ -1,6 +1,7 @@
 package ru.ncfu.campus;
 
 import android.app.*;
+import android.appwidget.AppWidgetManager;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.*;
@@ -46,26 +47,130 @@ public final class MainActivity extends Activity {
     private String scheduleGroup; private long scheduleGroupId; private int scheduleTargetType=ScheduleTarget.GROUP; private Calendar scheduleDate; private ScheduleWeek scheduleWeek; private boolean scheduleCached; private int scheduleView; private int scheduleRequestSerial;
     private int academicTab; private String academicSearch="",academicFilter="Все"; private int academicSort; private boolean academicSearchOpen; private LinearLayout academicCourseList;
     private int eventsFilter; private LinearLayout appearanceAccentRow,appearanceCustomEditor; private Button appearancePreviewButton; private final List<View> appearanceThemeCards=new ArrayList<>(); private Button pendingOfficeFile; private File pendingMaterialFile;
+    private static final String PROJECT_REPOSITORY = "https://github.com/DerNurLor/ecampus-ncfu-android";
     private static final int SAVE_MATERIAL = 82;
     private static final String PENDING_MATERIAL = "pending_material";
     private boolean materialSavePreparing;
     private long gradebookEducationId; private String gradebookProgram="",gradebookYear="",gradebookTerm=""; private int gradebookOrigin=SERVICES,profileOrigin=SERVICES; private boolean exactAlarmPrompted;
 
-    @Override protected void onCreate(Bundle state){AppTheme.apply(this);super.onCreate(state);
+    private CampusWidgets.Kind pendingWidget;
+    private boolean restoringSession;
+
+    @Override protected void onCreate(Bundle state) {
+        AppTheme.apply(this);
+        super.onCreate(state);
         if (state != null) {
             String stagedName = state.getString(PENDING_MATERIAL);
             if (stagedName != null) pendingMaterialFile = new File(materialExportCache(), stagedName);
         }
-        applyPalette();getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU){rootBackCallback=this::handleBack;getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,rootBackCallback);}cache=new SessionCache(this);inboxLaunchPending=CampusInboxJob.OPEN.equals(getIntent().getAction())&&!cache.guestMode()&&cache.hasAccount();academicTab=cache.academicTab();scheduleView=cache.scheduleView();ScheduleSyncJob.ensure(this);if(cache.guestMode()){showSchedule();}else if(cache.hasAccount()){restoreCachedAccount();showSchedule();restoreSession();}else{showLogin();}new Handler(Looper.getMainLooper()).postDelayed(this::requestRequiredPermissions,700);}
-    @Override protected void onNewIntent(Intent intent){
+        applyPalette();
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            rootBackCallback = this::handleBack;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, rootBackCallback);
+        }
+        cache = new SessionCache(this);
+        CampusWidgets.Kind destination = state == null ? CampusWidgets.destination(getIntent()) : null;
+        inboxLaunchPending = CampusInboxJob.OPEN.equals(getIntent().getAction()) && !cache.guestMode() && cache.hasAccount();
+        academicTab = cache.academicTab();
+        scheduleView = cache.scheduleView();
+        ScheduleSyncJob.ensure(this);
+        if (cache.guestMode()) {
+            if (destination == null) showSchedule(); else openWidget(destination);
+        } else if (cache.hasAccount()) {
+            restoreCachedAccount();
+            restoringSession = true;
+            if (destination == null) showSchedule();
+            else if (!destination.requiresAccount()) openWidget(destination);
+            else { showMore(); pendingWidget = destination; }
+            restoreSession();
+        } else if (destination != null && !destination.requiresAccount()) {
+            openWidget(destination);
+        } else {
+            showLogin();
+            if (destination != null) {
+                afterReauth = () -> openWidget(destination);
+                loadCaptcha();
+            }
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(this::requestRequiredPermissions, 700);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if(!CampusInboxJob.OPEN.equals(intent.getAction())||cache==null||cache.guestMode()||!cache.hasAccount())return;
-        if(!sessionReady&&!cache.cookies().isEmpty()){
-            inboxLaunchPending=true; // let the in-flight session check finish first
+        CampusWidgets.Kind widget = CampusWidgets.destination(intent);
+        if (widget != null && cache != null) {
+            setIntent(intent);
+            if (widget.requiresAccount() && restoringSession) pendingWidget = widget;
+            else { pendingWidget = null; openWidget(widget); }
             return;
         }
+        if (!CampusInboxJob.OPEN.equals(intent.getAction()) || cache == null || cache.guestMode() || !cache.hasAccount()) return;
+        if (restoringSession) { inboxLaunchPending = true; return; }
         openCampusNotifications(selected);
     }
+
+    private void openWidget(CampusWidgets.Kind kind) {
+        if (kind.isSchedule()) {
+            int id = getIntent().getIntExtra(CampusWidgets.INSTANCE, AppWidgetManager.INVALID_APPWIDGET_ID);
+            int offset = 0;
+            if (CampusWidgets.ownsInstance(this, kind, id)) {
+                if (kind == CampusWidgets.Kind.WEEK) offset = CampusWidgets.alternative(this, id) ? 7 : 0;
+                else offset = WidgetContent.scheduleOffset(getIntent().getStringExtra(CampusWidgets.LESSON_DATE),
+                        System.currentTimeMillis());
+            }
+            scheduleView = kind == CampusWidgets.Kind.WEEK ? 1 : 0;
+            if (offset > 0 && cache.scheduleGroupId() != 0 && !cache.scheduleGroup().isEmpty()) {
+                teacherScheduleOrigin = false;
+                openSchedule(cache.scheduleGroupId(), cache.scheduleGroup(), offset);
+            } else if (!cache.hasAccount() && !cache.guestMode() && cache.scheduleGroupId() == 0) {
+                loadScheduleInstitutes();
+            } else {
+                showSchedule();
+            }
+            return;
+        }
+        if (kind == CampusWidgets.Kind.MAP) { showCampusMapTab(); return; }
+        if (kind == CampusWidgets.Kind.REMINDERS) { showReminderSettings(); return; }
+        if (!cache.guestMode() && !cache.hasAccount()) {
+            showLogin();
+            afterReauth = () -> openWidget(kind);
+            loadCaptcha();
+            return;
+        }
+        Runnable destination;
+        switch (kind) {
+            case GRADES: destination = this::showGrades; break;
+            case GRADEBOOK: destination = () -> {
+                Enrollment program = selectedEnrollment();
+                gradebookEducationId = program == null ? 0 : program.studentId();
+                gradebookProgram = program == null ? "" : program.name();
+                gradebookYear = "";
+                gradebookTerm = "";
+                openGradebook(STUDIES);
+            }; break;
+            case PROGRESS: destination = this::showTermSummary; break;
+            case INBOX: destination = () -> { notificationOrigin = SERVICES; loadCampusNotifications(); }; break;
+            case STUDENT: destination = () -> {
+                profileOrigin = SERVICES;
+                if (selected != SERVICES) showMore();
+                loadProfile();
+            }; break;
+            default: return;
+        }
+        protectedFeature("Войдите, чтобы открыть раздел", "Содержимое доступно после входа в eCampus.", destination);
+    }
+
+    private void afterSessionRestore(boolean prompt) {
+        restoringSession = false;
+        CampusWidgets.Kind widget = pendingWidget;
+        pendingWidget = null;
+        if (widget != null) openWidget(widget);
+        else if (inboxLaunchPending) openPendingInbox();
+        else if (prompt) promptSessionRefresh(null);
+    }
+
     private void openPendingInbox(){
         if(!inboxLaunchPending)return;
         inboxLaunchPending=false;
@@ -76,7 +181,7 @@ public final class MainActivity extends Activity {
             promptSessionRefresh(this::loadCampusNotifications);
         }
     }
-    @Override protected void onResume(){super.onResume();if(cache!=null)CampusInboxJob.ensure(this,true);if(cache!=null&&ReminderScheduler.canScheduleExact(this))for(SessionCache.ReminderData reminder:cache.reminders())if(reminder.trigger>System.currentTimeMillis())ReminderScheduler.schedule(this,reminder);}
+    @Override protected void onResume(){super.onResume();if(cache!=null){CampusWidgets.refresh(this);CampusInboxJob.ensure(this,true);}if(cache!=null&&ReminderScheduler.canScheduleExact(this))for(SessionCache.ReminderData reminder:cache.reminders())if(reminder.trigger>System.currentTimeMillis())ReminderScheduler.schedule(this,reminder);}
 
     private void applyPalette(){
         boolean night=AppTheme.dark(this);
@@ -105,10 +210,33 @@ public final class MainActivity extends Activity {
     }
     private void loadCaptcha(){if(working)return;busy(true,"Загружаем защитный код…");network.execute(()->{try{CaptchaChallenge c=api.beginLogin();Bitmap image=BitmapFactory.decodeByteArray(c.image(),0,c.image().length);if(image==null)throw new IOException("Неизвестный формат CAPTCHA");runOnUiThread(()->{if(loginCaptchaFrame!=null)loginCaptchaFrame.setVisibility(View.VISIBLE);captcha.setVisibility(View.VISIBLE);captchaImage.setImageBitmap(image);captcha.setText("");captcha.requestFocus();busy(false,"Введите код с картинки");});}catch(Exception e){error("Не удалось загрузить защитный код",e,this::loadCaptcha);}});}
     private void restoreCachedAccount(){String saved=cache.studies();if(saved.isEmpty())return;try{studies=api.parseCachedStudies(saved);}catch(Exception ignored){studies=null;}}
-    private void restoreSession(){String cookies=cache.cookies();if(cookies.isEmpty()){runOnUiThread(()->{if(inboxLaunchPending)openPendingInbox();else promptSessionRefresh(null);});return;}network.execute(()->{try{api.restoreSession(cookies);StudiesSnapshot fresh=api.getStudies();studies=fresh;sessionReady=true;cache.save(api.exportSession(),fresh.viewModelJson());queueScheduleCacheRefresh();refreshProfilePhoto();ScheduleSyncJob.refreshNow(this);CampusInboxJob.ensure(this,true);runOnUiThread(this::openPendingInbox);}catch(Exception e){sessionReady=false;if(e instanceof EcampusException&&((EcampusException)e).kind()==EcampusException.Kind.SESSION_EXPIRED){api.signOut();cache.expireSession();runOnUiThread(()->{if(inboxLaunchPending)openPendingInbox();else promptSessionRefresh(null);});}else if(inboxLaunchPending)runOnUiThread(this::openPendingInbox);}});}
+    private void restoreSession() {
+        String cookies = cache.cookies();
+        if (cookies.isEmpty()) { afterSessionRestore(true); return; }
+        network.execute(() -> {
+            try {
+                api.restoreSession(cookies);
+                StudiesSnapshot fresh = api.getStudies();
+                studies = fresh;
+                sessionReady = true;
+                cache.save(api.exportSession(), fresh.viewModelJson());
+                queueScheduleCacheRefresh();
+                refreshProfilePhoto();
+                ScheduleSyncJob.refreshNow(this);
+                CampusInboxJob.ensure(this, true);
+                runOnUiThread(() -> afterSessionRestore(false));
+            } catch (Exception e) {
+                sessionReady = false;
+                boolean expired = e instanceof EcampusException
+                        && ((EcampusException) e).kind() == EcampusException.Kind.SESSION_EXPIRED;
+                if (expired) { api.signOut(); cache.expireSession(); }
+                runOnUiThread(() -> afterSessionRestore(expired));
+            }
+        });
+    }
     private void signIn(){if(working)return;String u=login.getText().toString().trim(),p=password.getText().toString(),c=captcha.getText().toString().trim();if(u.isEmpty()){login.setError("Введите логин");return;}if(p.isEmpty()){password.setError("Введите пароль");return;}if(!c.isEmpty()&&captcha.getVisibility()==View.VISIBLE){completeLogin(u,p,c,false);return;}loadCaptcha();}
     private void completeLogin(String u,String p,String code,boolean renewing){busy(true,renewing?"Обновляем доступ…":"Проверяем данные…");network.execute(()->{try{api.login(u,p,code);cache.saveCredentials(u,p);StudiesSnapshot fresh=api.getStudies();studies=fresh;sessionReady=true;sessionPromptShown=false;cache.setGuestMode(false);cache.save(api.exportSession(),fresh.viewModelJson());renewalLogin="";renewalPassword="";queueScheduleCacheRefresh();refreshProfilePhoto();ScheduleSyncJob.ensure(this);ScheduleSyncJob.refreshNow(this);CampusInboxJob.ensure(this,true);Runnable next=afterReauth;afterReauth=null;runOnUiThread(()->{dismissSessionRefresh();if(next!=null)next.run();else showSchedule();});}catch(Exception e){sessionReady=false;runOnUiThread(this::dismissSessionRefresh);error(renewing?"Не удалось обновить доступ":"Не удалось войти",e,()->{if(renewing)showSessionRefresh(afterReauth);else loadCaptcha();});}});}
-    private void queueScheduleCacheRefresh(){long id=cache.scheduleGroupId();String group=cache.scheduleGroup();if(id==0||group.isEmpty())return;network.execute(()->{Calendar now=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));boolean current=true;for(Calendar monday:ScheduleCacheWindow.mondays(now)){try{int week=monday.get(Calendar.WEEK_OF_YEAR);String saved=cache.schedule(group,week);ScheduleWeek fresh=api.getScheduleWeek(id,group,monday);List<String> changes=new ArrayList<>();if(!saved.isEmpty())try{changes=detectScheduleChanges(api.parseCachedSchedule(id,group,week,saved),fresh);}catch(Exception ignored){}cache.saveScheduleUpdate(group,week,fresh.sourceJson(),changes);if(current)updateWidget(fresh,false);}catch(Exception ignored){}current=false;}});}
+    private void queueScheduleCacheRefresh(){long id=cache.scheduleGroupId();String group=cache.scheduleGroup();if(id==0||group.isEmpty())return;network.execute(()->{Calendar now=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));for(Calendar monday:ScheduleCacheWindow.mondays(now)){try{int week=monday.get(Calendar.WEEK_OF_YEAR);String saved=cache.schedule(group,week);ScheduleWeek fresh=api.getScheduleWeek(id,group,monday);List<String> changes=new ArrayList<>();if(!saved.isEmpty())try{changes=detectScheduleChanges(api.parseCachedSchedule(id,group,week,saved),fresh);}catch(Exception ignored){}cache.saveScheduleUpdate(group,week,fresh.sourceJson(),changes);}catch(Exception ignored){}}});}
     private void requireSession(Runnable action){if(sessionReady){action.run();return;}promptSessionRefresh(action);}
     private void protectedFeature(String title,String detail,Runnable action){if(cache.guestMode()){showAuthGate(title,detail,action);return;}requireSession(action);}
     private void showAuthGate(String title,String detail,Runnable destination){build("Требуется вход","eCampus",selected);LinearLayout panel=card();panel.setPadding(dp(18),dp(18),dp(18),dp(18));panel.addView(text(title,20,INK,Typeface.BOLD),row(8));panel.addView(text(detail,14,MUTED,0),row(20));Button enter=primary("Войти в eCampus");enter.setOnClickListener(v->{afterReauth=destination;showLogin();loadCaptcha();});panel.addView(enter,new LinearLayout.LayoutParams(-1,dp(52)));Button back=outline("Назад");back.setOnClickListener(v->showSchedule());panel.addView(back,margin(-1,dp(50),0,8,0,0));body.addView(panel,row(0));busy(false,"Войдите для продолжения");}
@@ -215,7 +343,7 @@ public final class MainActivity extends Activity {
     private void addGradebookPeriodSelectors(LinearLayout parent,GradebookSnapshot.Education education){HorizontalScrollView yearsScroll=new HorizontalScrollView(this);yearsScroll.setHorizontalScrollBarEnabled(false);yearsScroll.setFillViewport(false);LinearLayout years=horizontal();View[] selectedYearChip={null};for(GradebookSnapshot.StudyYear year:education.studyYears()){int course=labelNumber(year.name());boolean active=AcademicSelection.sameYear(year.name(),gradebookYear);Button chip=academicChoiceChip(course>0?course+" курс":year.name(),active);if(active)selectedYearChip[0]=chip;chip.setOnClickListener(v->{gradebookYear=year.name();GradebookSnapshot.Term preferred=null;int month=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).get(Calendar.MONTH)+1,expected=course*2-((month==1||month>=9)?1:0);for(GradebookSnapshot.Term term:year.terms()){if(labelNumber(term.name())==expected)preferred=term;if(preferred==null)preferred=term;}gradebookTerm=preferred==null?"":preferred.name();showGradebookWorkspace();});LinearLayout.LayoutParams yp=new LinearLayout.LayoutParams(-2,dp(38));yp.rightMargin=dp(7);years.addView(chip,yp);}yearsScroll.addView(years,new HorizontalScrollView.LayoutParams(-2,dp(38)));yearsScroll.post(()->centerHorizontalChild(yearsScroll,selectedYearChip[0]));parent.addView(yearsScroll,row(7));HorizontalScrollView termsScroll=new HorizontalScrollView(this);termsScroll.setHorizontalScrollBarEnabled(false);LinearLayout terms=horizontal();for(GradebookSnapshot.StudyYear year:education.studyYears()){if(!AcademicSelection.sameYear(year.name(),gradebookYear))continue;for(GradebookSnapshot.Term term:year.terms()){int semester=labelNumber(term.name());Button chip=academicChoiceChip(semester>0?semester+" семестр":term.name(),AcademicSelection.sameTerm(term.name(),gradebookTerm));chip.setOnClickListener(v->{gradebookTerm=term.name();showGradebookWorkspace();});LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,dp(38));tp.rightMargin=dp(7);terms.addView(chip,tp);}}termsScroll.addView(terms,new HorizontalScrollView.LayoutParams(-2,dp(38)));parent.addView(termsScroll,row(3));}
 
 
-    private GradebookSnapshot.Education selectedGradebookEducation(GradebookSnapshot snapshot){if(!gradebookProgram.isEmpty())for(GradebookSnapshot.Education value:snapshot.educations())if(AcademicSelection.sameProgramName(or(value.specialtyName(),value.specialty()),gradebookProgram))return value;if(gradebookEducationId!=0)for(GradebookSnapshot.Education value:snapshot.educations())if(value.educationId()==gradebookEducationId)return value;Enrollment selected=selectedEnrollment();for(GradebookSnapshot.Education value:snapshot.educations())if(AcademicSelection.sameProgramName(or(value.specialtyName(),value.specialty()),selected.name()))return value;return snapshot.educations().isEmpty()?null:snapshot.educations().get(0);}
+    private GradebookSnapshot.Education selectedGradebookEducation(GradebookSnapshot snapshot){if(!gradebookProgram.isEmpty())for(GradebookSnapshot.Education value:snapshot.educations())if(AcademicSelection.sameProgramName(or(value.specialtyName(),value.specialty()),gradebookProgram))return value;if(gradebookEducationId!=0)for(GradebookSnapshot.Education value:snapshot.educations())if(value.educationId()==gradebookEducationId)return value;Enrollment selected=selectedEnrollment();if(selected!=null)for(GradebookSnapshot.Education value:snapshot.educations())if(AcademicSelection.sameProgramName(or(value.specialtyName(),value.specialty()),selected.name()))return value;return snapshot.educations().isEmpty()?null:snapshot.educations().get(0);}
     private void ensureGradebookPeriod(GradebookSnapshot.Education education){for(GradebookSnapshot.StudyYear year:education.studyYears())if(AcademicSelection.sameYear(year.name(),gradebookYear))for(GradebookSnapshot.Term term:year.terms())if(AcademicSelection.sameTerm(term.name(),gradebookTerm))return;GradebookSnapshot.StudyYear chosen=null;for(GradebookSnapshot.StudyYear year:education.studyYears())if(education.course()!=null&&labelNumber(year.name())==education.course())chosen=year;if(chosen==null&&!education.studyYears().isEmpty())chosen=education.studyYears().get(education.studyYears().size()-1);if(chosen==null)return;gradebookYear=chosen.name();int expected=education.course()==null?0:education.course()*2-(Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).get(Calendar.MONTH)+1==1||Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")).get(Calendar.MONTH)+1>=9?1:0);GradebookSnapshot.Term selected=null;for(GradebookSnapshot.Term term:chosen.terms())if(labelNumber(term.name())==expected)selected=term;if(selected==null&&!chosen.terms().isEmpty())selected=chosen.terms().get(chosen.terms().size()-1);gradebookTerm=selected==null?"":selected.name();}
     private String gradebookPeriodLabel(){int course=labelNumber(gradebookYear),semester=labelNumber(gradebookTerm);return (course>0?course+" курс":or(gradebookYear,"Курс"))+" · "+(semester>0?semester+" семестр":or(gradebookTerm,"Семестр"));}
     private void chooseGradebookPeriod(GradebookSnapshot.Education education){List<GradebookSnapshot.StudyYear> years=education.studyYears();List<GradebookSnapshot.StudyYear> yearValues=new ArrayList<>();List<GradebookSnapshot.Term> termValues=new ArrayList<>();List<String> labels=new ArrayList<>();for(GradebookSnapshot.StudyYear year:years)for(GradebookSnapshot.Term term:year.terms()){yearValues.add(year);termValues.add(term);int course=labelNumber(year.name()),semester=labelNumber(term.name());labels.add((course>0?course+" курс":year.name())+" · "+(semester>0?semester+" семестр":term.name()));}int checked=0;for(int i=0;i<labels.size();i++)if(AcademicSelection.sameYear(yearValues.get(i).name(),gradebookYear)&&AcademicSelection.sameTerm(termValues.get(i).name(),gradebookTerm))checked=i;popup().setTitle("Курс и семестр").setSingleChoiceItems(labels.toArray(new String[0]),checked,(dialog,which)->{gradebookYear=yearValues.get(which).name();gradebookTerm=termValues.get(which).name();dialog.dismiss();showGradebookWorkspace();}).setNegativeButton("Отмена",null).show();}
@@ -225,7 +353,8 @@ public final class MainActivity extends Activity {
 
     private void showSchedule(){teacherScheduleOrigin=false;String group=cache.scheduleGroup();long id=cache.scheduleGroupId();if(!group.isEmpty()&&id!=0){openSchedule(id,group);return;}if(cache.guestMode()){loadScheduleInstitutes();return;}loadMyScheduleGroup();}
     private void loadMyScheduleGroup(){build("Расписание","Ваше расписание eCampus",SCHEDULE);busy(true,"Определяем учебную группу…");network.execute(()->{try{ScheduleGroup group=api.getMyScheduleGroup();if(group!=null){runOnUiThread(()->openSchedule(group.id(),group.name()));return;}runOnUiThread(()->{busy(false,"Группа не найдена автоматически");loadScheduleInstitutes();});}catch(Exception e){error("Не удалось открыть моё расписание",e,this::loadMyScheduleGroup);}});}
-    private void openSchedule(long id,String group){scheduleTargetType=ScheduleTarget.GROUP;scheduleGroupId=id;scheduleGroup=group;cache.saveScheduleGroupId(id);cache.saveScheduleGroup(group);ScheduleSyncJob.ensure(this);scheduleDate=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));configureWeek(scheduleDate);loadScheduleWeek();}
+    private void openSchedule(long id,String group){openSchedule(id,group,0);}
+    private void openSchedule(long id,String group,int dateOffset){scheduleTargetType=ScheduleTarget.GROUP;scheduleGroupId=id;scheduleGroup=group;cache.saveScheduleGroupId(id);cache.saveScheduleGroup(group);ScheduleSyncJob.ensure(this);scheduleDate=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));scheduleDate.add(Calendar.DATE,dateOffset);configureWeek(scheduleDate);loadScheduleWeek();}
     private void openScheduleTarget(long id,String name,int type){scheduleTargetType=type;scheduleGroupId=id;scheduleGroup=name;scheduleDate=Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));configureWeek(scheduleDate);backAction=this::showSchedule;loadScheduleWeek();}
     private void showScheduleSearch(){
         Dialog dialog=new Dialog(this);
@@ -262,7 +391,6 @@ public final class MainActivity extends Activity {
         }catch(Exception ignored){}
         if(cachedWeek!=null){
             selectTeachingDay(cachedWeek,monday,direction);
-            updateWidget(cachedWeek,true);
             renderScheduleWeek(cachedWeek,true);
         }else{
             if(!force)build("Расписание",target.name(),SCHEDULE);
@@ -283,7 +411,6 @@ public final class MainActivity extends Activity {
                 }
                 runOnUiThread(()->{
                     if(request!=scheduleRequestSerial||selected!=SCHEDULE)return;
-                    if(persistent)updateWidget(value,false);
                     if(force||!hadCache||!value.sourceJson().equals(saved)){
                         // A day button or date picker replaces the Calendar, even within the same week.
                         if(scheduleDate==automaticDate)selectTeachingDay(value,monday,direction);
@@ -303,11 +430,115 @@ public final class MainActivity extends Activity {
         Calendar date=week.teachingDay(monday,direction<0);
         scheduleDate=date==null?(Calendar)monday.clone():date;
     }
-    private void updateWidget(ScheduleWeek week,boolean cached){ScheduleWidget.storeWeek(this,week,cached);}
     private List<String> detectScheduleChanges(ScheduleWeek oldWeek,ScheduleWeek newWeek){return ScheduleChanges.detect(oldWeek,newWeek);}
     private Map<String,ScheduleLesson> scheduleIndex(ScheduleWeek week){Map<String,ScheduleLesson> values=new LinkedHashMap<>();for(ScheduleDay day:week.days())for(ScheduleLesson lesson:day.lessons()){String base=day.date()+"|"+lesson.subject()+"|"+lesson.type()+"|"+lesson.subgroup();String key=base;int duplicate=2;while(values.containsKey(key))key=base+"|"+(duplicate++);values.put(key,lesson);}return values;}
-    private void renderScheduleWeek(ScheduleWeek week,boolean cached){scheduleWeek=week;scheduleCached=cached;build("Расписание",scheduleGroup,SCHEDULE);if(teacherScheduleOrigin)back("К преподавателям",this::returnToTeachers);preparePinnedScheduleBody();addScheduleMenu();addScheduleCacheAction();Calendar monday=scheduleMonday(scheduleDate);LinearLayout controls=horizontal();Button date=selector(dateLabel(monday)+" — "+dateLabel(day(monday,6)));date.setOnClickListener(v->pickScheduleDate());controls.addView(date,new LinearLayout.LayoutParams(0,dp(44),1));Button mode=outline(scheduleView==0?"Неделя":"День");mode.setTextSize(11);mode.setPadding(0,0,0,0);mode.setSingleLine(true);mode.setOnClickListener(v->{scheduleView=scheduleView==0?1:0;cache.saveScheduleView(scheduleView);renderScheduleWeek(week,cached);});LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(68),dp(44));mp.leftMargin=dp(8);controls.addView(mode,mp);scheduleHeader.addView(controls,row(8));LinearLayout weekNavigation=horizontal();weekNavigation.setGravity(Gravity.CENTER_VERTICAL);ImageButton previousWeek=fabButton(R.drawable.ic_arrow_back,PRIMARY,Color.TRANSPARENT,0,32);previousWeek.setContentDescription("Предыдущая неделя");previousWeek.setOnClickListener(v->moveSchedule(-1));weekNavigation.addView(previousWeek,new LinearLayout.LayoutParams(dp(32),dp(58)));LinearLayout days=horizontal();int shownDays=0;for(int i=0;i<7;i++){Calendar d=day(monday,i);ScheduleDay available=scheduleDay(week,d);if(available==null||available.lessons().isEmpty())continue;boolean active=sameDay(d,scheduleDate),today=sameDay(d,Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow")));Button b=button(shortDay(d)+"\n"+d.get(Calendar.DAY_OF_MONTH),active?Color.WHITE:(today?PRIMARY:INK),active?PRIMARY:(today?PRIMARY_CONTAINER:SURFACE),active?0:BORDER);b.setTextSize(11);b.setPadding(0,0,0,0);b.setOnClickListener(v->{scheduleDate=(Calendar)d.clone();renderScheduleWeek(week,cached);});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);if(shownDays>0)p.leftMargin=dp(3);days.addView(b,p);shownDays++;}if(shownDays==0){TextView free=text("Нет занятий",13,MUTED,Typeface.BOLD);free.setGravity(Gravity.CENTER);days.addView(free,new LinearLayout.LayoutParams(0,dp(58),1));}weekNavigation.addView(days,new LinearLayout.LayoutParams(0,dp(58),1));ImageButton nextWeek=fabButton(R.drawable.ic_arrow_forward,PRIMARY,Color.TRANSPARENT,0,32);nextWeek.setContentDescription("Следующая неделя");nextWeek.setOnClickListener(v->moveSchedule(1));weekNavigation.addView(nextWeek,new LinearLayout.LayoutParams(dp(32),dp(58)));scheduleHeader.addView(weekNavigation,row(4));if(scheduleView==0)renderScheduleDay(week);else renderScheduleWeekList(week,monday);busy(false,cached?"Расписание загружено":"eCampus · "+week.days().size()+" дней с занятиями");}
-    private void preparePinnedScheduleBody(){contentLayer.removeAllViews();LinearLayout layout=column();scheduleHeader=column();scheduleHeader.setPadding(dp(16),dp(8),dp(16),0);scheduleHeader.setBackgroundColor(BG);layout.addView(scheduleHeader,new LinearLayout.LayoutParams(-1,-2));ScrollView scroll=new ScrollView(this);scroll.setSaveEnabled(true);body=column();body.setPadding(dp(16),dp(6),dp(16),dp(96));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));contentLayer.addView(layout,new FrameLayout.LayoutParams(-1,-1));skeleton=createSkeleton();skeleton.setVisibility(View.GONE);contentLayer.addView(skeleton,new FrameLayout.LayoutParams(-1,-1));}
+    private void renderScheduleWeek(ScheduleWeek week, boolean cached) {
+        scheduleWeek = week;
+        scheduleCached = cached;
+        build("Расписание", scheduleGroup, SCHEDULE);
+        if (teacherScheduleOrigin) back("К преподавателям", this::returnToTeachers);
+        preparePinnedScheduleBody(week, cached);
+        addScheduleMenu();
+        addScheduleCacheAction();
+        Calendar monday = scheduleMonday(scheduleDate);
+        if (scheduleView == 0) {
+            addScheduleDayControls(week, cached, monday);
+            renderScheduleDay(week);
+        } else {
+            addScheduleWeekControls(week, cached, monday);
+            renderScheduleWeekList(week, monday);
+        }
+        busy(false, cached ? "Расписание загружено" : "eCampus · " + week.days().size() + " дней с занятиями");
+    }
+
+    private Button scheduleModeButton(ScheduleWeek week, boolean cached) {
+        Button mode = outline(scheduleView == 0 ? "Неделя" : "День");
+        mode.setTextSize(11);
+        mode.setPadding(0, 0, 0, 0);
+        mode.setSingleLine(true);
+        mode.setOnClickListener(v -> {
+            scheduleView = scheduleView == 0 ? 1 : 0;
+            cache.saveScheduleView(scheduleView);
+            renderScheduleWeek(week, cached);
+        });
+        return mode;
+    }
+
+    private ImageButton scheduleWeekArrow(int direction) {
+        ImageButton arrow = fabButton(direction < 0 ? R.drawable.ic_arrow_back : R.drawable.ic_arrow_forward,
+                PRIMARY, Color.TRANSPARENT, 0, 32);
+        arrow.setContentDescription(direction < 0 ? "Предыдущая неделя" : "Следующая неделя");
+        arrow.setOnClickListener(v -> moveSchedule(direction));
+        return arrow;
+    }
+
+    private void addScheduleWeekControls(ScheduleWeek week, boolean cached, Calendar monday) {
+        LinearLayout controls = horizontal();
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        controls.addView(scheduleWeekArrow(-1), new LinearLayout.LayoutParams(dp(32), dp(52)));
+
+        String title = "Неделя " + ScheduleWeek.semesterWeek(monday);
+        String range = week.calendarRange(monday);
+        android.text.SpannableString label = new android.text.SpannableString(title + "\n" + range);
+        label.setSpan(new android.text.style.RelativeSizeSpan(.85f), title.length() + 1, label.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        Button period = outline("");
+        period.setSingleLine(false);
+        period.setText(label);
+        period.setTextSize(14);
+        period.setGravity(Gravity.CENTER);
+        period.setMinHeight(dp(52));
+        period.setPadding(dp(4), dp(6), dp(4), dp(6));
+        period.setContentDescription("Выбрать дату. " + title + ", " + range);
+        period.setOnClickListener(v -> pickScheduleDate());
+        controls.addView(period, new LinearLayout.LayoutParams(0, -2, 1));
+        controls.addView(scheduleWeekArrow(1), new LinearLayout.LayoutParams(dp(32), dp(52)));
+        controls.addView(scheduleModeButton(week, cached), margin(dp(58), dp(44), 4, 0, 0, 0));
+        scheduleHeader.addView(controls, row(4));
+    }
+
+    private void addScheduleDayControls(ScheduleWeek week, boolean cached, Calendar monday) {
+        LinearLayout controls = horizontal();
+        Button date = selector(dateLabel(monday) + " — " + dateLabel(day(monday, 6)));
+        date.setOnClickListener(v -> pickScheduleDate());
+        controls.addView(date, new LinearLayout.LayoutParams(0, dp(44), 1));
+        controls.addView(scheduleModeButton(week, cached), margin(dp(68), dp(44), 8, 0, 0, 0));
+        scheduleHeader.addView(controls, row(8));
+
+        LinearLayout weekNavigation = horizontal();
+        weekNavigation.setGravity(Gravity.CENTER_VERTICAL);
+        weekNavigation.addView(scheduleWeekArrow(-1), new LinearLayout.LayoutParams(dp(32), dp(58)));
+        LinearLayout days = horizontal();
+        Calendar today = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));
+        for (int i = 0; i < 7; i++) {
+            Calendar dateOfDay = day(monday, i);
+            ScheduleDay available = scheduleDay(week, dateOfDay);
+            if (available == null || available.lessons().isEmpty()) continue;
+            boolean active = sameDay(dateOfDay, scheduleDate);
+            boolean isToday = sameDay(dateOfDay, today);
+            Button button = button(shortDay(dateOfDay) + "\n" + dateOfDay.get(Calendar.DAY_OF_MONTH),
+                    active ? Color.WHITE : isToday ? PRIMARY : INK,
+                    active ? PRIMARY : isToday ? PRIMARY_CONTAINER : SURFACE, active ? 0 : BORDER);
+            button.setTextSize(11);
+            button.setPadding(0, 0, 0, 0);
+            button.setOnClickListener(v -> {
+                scheduleDate = (Calendar) dateOfDay.clone();
+                renderScheduleWeek(week, cached);
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(58), 1);
+            if (days.getChildCount() > 0) params.leftMargin = dp(3);
+            days.addView(button, params);
+        }
+        if (days.getChildCount() == 0) {
+            TextView free = text("Нет занятий", 13, MUTED, Typeface.BOLD);
+            free.setGravity(Gravity.CENTER);
+            days.addView(free, new LinearLayout.LayoutParams(0, dp(58), 1));
+        }
+        weekNavigation.addView(days, new LinearLayout.LayoutParams(0, dp(58), 1));
+        weekNavigation.addView(scheduleWeekArrow(1), new LinearLayout.LayoutParams(dp(32), dp(58)));
+        scheduleHeader.addView(weekNavigation, row(4));
+    }
+    private void preparePinnedScheduleBody(ScheduleWeek week,boolean cached){contentLayer.removeAllViews();LinearLayout layout=column();scheduleHeader=column();scheduleHeader.setPadding(dp(16),dp(8),dp(16),0);scheduleHeader.setBackgroundColor(BG);layout.addView(scheduleHeader,new LinearLayout.LayoutParams(-1,-2));ScrollView scroll=new ScheduleGestureScrollView(this,direction->swipeSchedule(week,cached,direction));scroll.setSaveEnabled(true);body=column();body.setPadding(dp(16),dp(6),dp(16),dp(96));scroll.addView(body,new ScrollView.LayoutParams(-1,-2));layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));contentLayer.addView(layout,new FrameLayout.LayoutParams(-1,-1));skeleton=createSkeleton();skeleton.setVisibility(View.GONE);contentLayer.addView(skeleton,new FrameLayout.LayoutParams(-1,-1));}
     private ScheduleDay scheduleDay(ScheduleWeek week,Calendar date){return week.dayOn(isoDate(date));}
     private void addScheduleCacheAction(){FrameLayout.LayoutParams titleParams=(FrameLayout.LayoutParams)pageTitle.getLayoutParams();titleParams.leftMargin=dp(116);titleParams.rightMargin=dp(116);pageTitle.setLayoutParams(titleParams);ImageButton refresh=fabButton(R.drawable.ic_refresh,PRIMARY,Color.TRANSPARENT,0,32);refresh.setPadding(dp(7),dp(7),dp(7),dp(7));refresh.setContentDescription("Принудительно обновить расписание");if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O)refresh.setTooltipText("Обновить расписание");refresh.setOnClickListener(v->loadScheduleWeek(true));FrameLayout.LayoutParams refreshParams=new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.END|Gravity.CENTER_VERTICAL);refreshParams.rightMargin=dp(76);topBar.addView(refresh,refreshParams);}
     private void pickScheduleDate(){DatePickerDialog picker=new DatePickerDialog(this,(view,year,month,day)->{int oldWeek=scheduleDate.get(Calendar.WEEK_OF_YEAR),oldYear=scheduleDate.get(Calendar.YEAR);Calendar picked=(Calendar)scheduleDate.clone();picked.set(year,month,day);scheduleDate=picked;if(oldWeek!=scheduleDate.get(Calendar.WEEK_OF_YEAR)||oldYear!=scheduleDate.get(Calendar.YEAR))loadScheduleWeek();else if(scheduleWeek!=null)renderScheduleWeek(scheduleWeek,scheduleCached);},scheduleDate.get(Calendar.YEAR),scheduleDate.get(Calendar.MONTH),scheduleDate.get(Calendar.DAY_OF_MONTH));picker.show();}
@@ -328,13 +559,80 @@ public final class MainActivity extends Activity {
     private void requestExactAlarmAccess(){if(Build.VERSION.SDK_INT<Build.VERSION_CODES.S||ReminderScheduler.canScheduleExact(this)||exactAlarmPrompted)return;exactAlarmPrompted=true;try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}
     private void requestRequiredPermissions(){if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},44);return;}requestExactAlarmAccess();}
     private void addLessonToCalendar(ScheduleLesson l){try{java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US);f.setTimeZone(TimeZone.getTimeZone("Europe/Moscow"));long begin=f.parse(isoDate(scheduleDate)+" "+l.start()).getTime(),end=f.parse(isoDate(scheduleDate)+" "+l.end()).getTime();Intent intent=new Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME,begin).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,end).putExtra(android.provider.CalendarContract.Events.TITLE,l.subject()).putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION,l.room()).putExtra(android.provider.CalendarContract.Events.DESCRIPTION,joinParts(l.type(),l.teacher(),l.subgroup(),l.note()));startActivity(intent);}catch(Exception e){Toast.makeText(this,"Не удалось открыть календарь",Toast.LENGTH_LONG).show();}}
+    private void swipeSchedule(ScheduleWeek week, boolean cached, int direction) {
+        if (working || selected != SCHEDULE || week != scheduleWeek) return;
+        if (scheduleView == 0) {
+            Calendar adjacent = week.adjacentTeachingDay(scheduleMonday(scheduleDate), scheduleDate, direction);
+            if (adjacent != null) {
+                scheduleDate = adjacent;
+                renderScheduleWeek(week, cached);
+                return;
+            }
+        }
+        moveSchedule(direction);
+    }
     private void moveSchedule(int direction){scheduleDate=day(scheduleMonday(scheduleDate),7*direction);loadScheduleWeek(false,direction);}
 
-    private void showMore(){build("Сервисы","Аккаунт, университет и приложение",SERVICES);if(BuildConfig.DEBUG)addDebugMenuAction();body.addView(settingsSection("МОЙ АККАУНТ"),row(5));SessionCache.StudentCardData pass=cache.studentCard();String passDetail=pass==null||pass.empty()?"Основные данные и официальный профиль":joinParts(pass.fullName,pass.course.isEmpty()?"":"Курс "+pass.course);menu("👤","Студент",passDetail,()->{if(cache.guestMode())showAuthGate("Войдите, чтобы открыть данные студента","Данные студента доступны после входа в eCampus.",this::showMore);else showStudentPassSheet(cache.studentCard());});menu("★","Зачётка","Оценки и история аттестаций",()->protectedFeature("Войдите, чтобы открыть зачётку","Зачётная книжка доступна после входа в eCampus.",()->openGradebook(SERVICES)));menu("🔒","Безопасность","Логин, пароль и состояние входа",()->protectedFeature("Войдите, чтобы открыть безопасность","Данные учётной записи доступны после входа в eCampus.",this::showSecurity));body.addView(settingsSection("УНИВЕРСИТЕТ"),margin(-1,-2,0,18,0,5));menu("▦","Корпуса","Корпуса, общежития и объекты НЦФУ",this::showCampusMap);menu("◉","WiFi","Учётная запись и пароль",()->protectedFeature("Войдите, чтобы открыть WiFi","Доменная учётная запись доступна после входа в eCampus.",this::loadWifi));menu("₽","Оплата","Начисления и документы",()->protectedFeature("Войдите, чтобы открыть оплату","Начисления и документы доступны после входа в eCampus.",()->loadPayments("/Payment")));body.addView(settingsSection("УЧЕБНЫЕ СЕРВИСЫ"),margin(-1,-2,0,18,0,5));menu("✓","Посещаемость","Занятия и отметки посещения",()->protectedFeature("Войдите, чтобы открыть посещаемость","Посещаемость доступна после входа в eCampus.",this::showAttendance));menu("♟","Преподаватели","Преподаватели по выбранному семестру",()->protectedFeature("Войдите, чтобы открыть преподавателей","Список доступен после входа в eCampus.",this::showTeachers));menu("●","Уведомления eCampus","Сообщения университета",()->openCampusNotifications(SERVICES));menu("▤","Студенческий офис","Заявления, справки и данные обучения",()->protectedFeature("Войдите, чтобы открыть студенческий офис","Раздел доступен после входа в eCampus.",this::showStudentOffice));menu("⇄","Перевод","Параметры и заявление на перевод",()->protectedFeature("Войдите, чтобы открыть перевод","Раздел доступен после входа в eCampus.",this::showTransfer));menu("Σ","Итоги семестра","Рейтинг по предметам",()->protectedFeature("Войдите, чтобы открыть итоги","Результаты доступны после входа в eCampus.",this::showTermSummary));body.addView(settingsSection("ПРИЛОЖЕНИЕ"),margin(-1,-2,0,18,0,5));menu("◐","Оформление",AppTheme.modeName(this)+" · "+AppTheme.accentName(this),this::showAppearance);menu("🔔","Напоминания","По умолчанию за "+cache.reminderDefault()+" минут",this::showReminderSettings);menu("↻","Синхронизация","Обновить программы обучения",()->protectedFeature("Войдите для синхронизации","Обновление персональных учебных данных требует входа в eCampus.",this::refreshStudies));Button out=compact(cache.guestMode()?"Войти":"Выйти");out.setTextColor(DANGER);out.setBackgroundColor(Color.TRANSPARENT);out.setOnClickListener(v->{if(cache.guestMode()){afterReauth=this::showMore;showLogin();loadCaptcha();}else confirmLogout();});body.addView(out,margin(-1,dp(52),0,12,0,0));busy(false,"Сервисы");if(!cache.guestMode()&&sessionReady){refreshStudentPassCard();refreshProfilePhoto();}}
+    private void showMore(){build("Сервисы","Аккаунт, университет и приложение",SERVICES);if(BuildConfig.DEBUG)addDebugMenuAction();body.addView(settingsSection("МОЙ АККАУНТ"),row(5));SessionCache.StudentCardData pass=cache.studentCard();String passDetail=pass==null||pass.empty()?"Основные данные и официальный профиль":joinParts(pass.fullName,pass.course.isEmpty()?"":"Курс "+pass.course);menu("👤","Студент",passDetail,()->{if(cache.guestMode())showAuthGate("Войдите, чтобы открыть данные студента","Данные студента доступны после входа в eCampus.",this::showMore);else showStudentPassSheet(cache.studentCard());});menu("★","Зачётка","Оценки и история аттестаций",()->protectedFeature("Войдите, чтобы открыть зачётку","Зачётная книжка доступна после входа в eCampus.",()->openGradebook(SERVICES)));menu("🔒","Безопасность","Логин, пароль и состояние входа",()->protectedFeature("Войдите, чтобы открыть безопасность","Данные учётной записи доступны после входа в eCampus.",this::showSecurity));body.addView(settingsSection("УНИВЕРСИТЕТ"),margin(-1,-2,0,18,0,5));menu("▦","Корпуса","Корпуса, общежития и объекты НЦФУ",this::showCampusMap);menu("◉","WiFi","Учётная запись и пароль",()->protectedFeature("Войдите, чтобы открыть WiFi","Доменная учётная запись доступна после входа в eCampus.",this::loadWifi));menu("₽","Оплата","Начисления и документы",()->protectedFeature("Войдите, чтобы открыть оплату","Начисления и документы доступны после входа в eCampus.",()->loadPayments("/Payment")));body.addView(settingsSection("УЧЕБНЫЕ СЕРВИСЫ"),margin(-1,-2,0,18,0,5));menu("✓","Посещаемость","Занятия и отметки посещения",()->protectedFeature("Войдите, чтобы открыть посещаемость","Посещаемость доступна после входа в eCampus.",this::showAttendance));menu("♟","Преподаватели","Преподаватели по выбранному семестру",()->protectedFeature("Войдите, чтобы открыть преподавателей","Список доступен после входа в eCampus.",this::showTeachers));menu("▤","Студенческий офис","Заявления, справки и данные обучения",()->protectedFeature("Войдите, чтобы открыть студенческий офис","Раздел доступен после входа в eCampus.",this::showStudentOffice));menu("⇄","Перевод","Параметры и заявление на перевод",()->protectedFeature("Войдите, чтобы открыть перевод","Раздел доступен после входа в eCampus.",this::showTransfer));menu("Σ","Итоги семестра","Рейтинг по предметам",()->protectedFeature("Войдите, чтобы открыть итоги","Результаты доступны после входа в eCampus.",this::showTermSummary));body.addView(settingsSection("ПРИЛОЖЕНИЕ"),margin(-1,-2,0,18,0,5));menu("▦","Виджеты","Карточки для рабочего стола",this::showWidgetCatalog);menu("◐","Оформление",AppTheme.modeName(this)+" · "+AppTheme.accentName(this),this::showAppearance);menu("🔔","Напоминания","По умолчанию за "+cache.reminderDefault()+" минут",this::showReminderSettings);menu("↻","Синхронизация","Обновить программы обучения",()->protectedFeature("Войдите для синхронизации","Обновление персональных учебных данных требует входа в eCampus.",this::refreshStudies));menu("↗","GitHub","Исходный код и релизы",()->open(PROJECT_REPOSITORY));Button out=compact(cache.guestMode()?"Войти":"Выйти");out.setTextColor(DANGER);out.setBackgroundColor(Color.TRANSPARENT);out.setOnClickListener(v->{if(cache.guestMode()){afterReauth=this::showMore;showLogin();loadCaptcha();}else confirmLogout();});body.addView(out,margin(-1,dp(52),0,12,0,0));busy(false,"Сервисы");if(!cache.guestMode()&&sessionReady){refreshStudentPassCard();refreshProfilePhoto();}}
 
     private void addDebugMenuAction(){ImageButton debug=fabButton(R.drawable.ic_bug_report,INK,Color.TRANSPARENT,0,32);debug.setContentDescription("Открыть debug-меню");if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.O)debug.setTooltipText("Debug-меню");debug.setOnClickListener(v->showDebugMenu());FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(dp(32),dp(32),Gravity.END|Gravity.CENTER_VERTICAL);params.rightMargin=profileShortcut==null?dp(40):dp(78);topBar.addView(debug,params);}
 
-    private void showDebugMenu(){Dialog dialog=new Dialog(this);LinearLayout sheet=column();sheet.setPadding(dp(16),dp(10),dp(16),dp(20));sheet.setBackground(round(SURFACE,24,BORDER,1));View handle=new View(this);handle.setBackground(round(BORDER,3,0,0));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(36),dp(4));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(12);sheet.addView(handle,hp);LinearLayout heading=horizontal();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(text("Debug-меню",20,INK,Typeface.BOLD),new LinearLayout.LayoutParams(0,dp(44),1));ImageButton close=fabButton(R.drawable.ic_close,MUTED,Color.TRANSPARENT,0,40);close.setContentDescription("Закрыть debug-меню");heading.addView(close,new LinearLayout.LayoutParams(dp(40),dp(40)));sheet.addView(heading,row(4));ScrollView scroll=new ScrollView(this);LinearLayout list=column();scroll.addView(list,new ScrollView.LayoutParams(-1,-2));sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));close.setOnClickListener(v->dialog.dismiss());addDebugSection(list,"ОКНА");addDebugItem(list,"CAPTCHA обновления","Настоящее окно обновления сессии",dialog,()->showSessionRefresh(null));addDebugItem(list,"Экран входа","Полная форма авторизации",dialog,()->{showLogin();loadCaptcha();});addDebugItem(list,"Экран авторизации","Контекстный запрос входа",dialog,()->showAuthGate("Войдите для продолжения","Предпросмотр экрана защищённой функции.",this::showMore));addDebugItem(list,"Пропуск студента","Нижняя информационная панель",dialog,()->showStudentPassSheet(cache.studentCard()));addDebugItem(list,"Новая задача","Редактор задачи",dialog,this::editTask);addDebugSection(list,"ЭКРАНЫ");addDebugItem(list,"Профиль","Страница данных студента",dialog,()->protectedFeature("Войдите, чтобы открыть профиль","Нужна сессия eCampus.",()->openProfile(SERVICES)));addDebugItem(list,"Зачётка","Академическая история",dialog,()->protectedFeature("Войдите, чтобы открыть зачётку","Нужна сессия eCampus.",()->openGradebook(SERVICES)));addDebugItem(list,"Карта","Интерактивная карта корпусов",dialog,this::showCampusMap);addDebugItem(list,"Напоминания","Настройки и активные напоминания",dialog,this::showReminderSettings);addDebugSection(list,"СОСТОЯНИЯ И ВИДЖЕТЫ");addDebugItem(list,"Skeleton","Показать загрузку на 1,5 секунды",dialog,()->{showSkeleton();new Handler(Looper.getMainLooper()).postDelayed(this::hideSkeleton,1500);});addDebugItem(list,"Виджет расписания","Принудительно обновить Android-виджет",dialog,()->{ScheduleWidget.updateAll(this);Toast.makeText(this,"Виджет обновлён",Toast.LENGTH_SHORT).show();});dialog.setContentView(sheet);dialog.setCanceledOnTouchOutside(true);dialog.show();Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);WindowManager.LayoutParams attrs=window.getAttributes();attrs.width=WindowManager.LayoutParams.MATCH_PARENT;attrs.height=(int)(getResources().getDisplayMetrics().heightPixels*.82f);attrs.gravity=Gravity.BOTTOM;attrs.dimAmount=.42f;window.setAttributes(attrs);}sheet.setTranslationY(dp(320));sheet.animate().translationY(0).setDuration(220).start();}
+    private void showWidgetCatalog() {
+        build("Виджеты", "", SERVICES);
+        backAction = this::showMore;
+        body.addView(text("Для рабочего стола", 20, INK, Typeface.BOLD), row(6));
+        body.addView(text("Нажмите на виджет, чтобы открыть раздел. Длинные списки и строки можно прокручивать, а размер меняется на рабочем столе.", 14, MUTED, 0), row(14));
+        body.addView(text("Личные данные скрыты по умолчанию. Открытые данные доступны приложению рабочего стола и видны на экране.", 13, MUTED, 0), row(12));
+        for (CampusWidgets.Kind kind : CampusWidgets.Kind.values()) {
+            LinearLayout panel = column();
+            panel.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout line = horizontal();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(kind.icon);
+            icon.setColorFilter(PRIMARY);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            line.addView(icon, margin(dp(24), dp(24), 0, 0, 12, 0));
+            LinearLayout labels = column();
+            labels.addView(text(kind.title, 16, INK, Typeface.BOLD), row(3));
+            labels.addView(text(kind.description, 13, MUTED, 0), row(0));
+            line.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+            ImageButton add = fabButton(R.drawable.ic_add, PRIMARY, Color.TRANSPARENT, 0, 48);
+            add.setContentDescription("Добавить виджет: " + kind.title);
+            add.setOnClickListener(v -> {
+                if (!CampusWidgets.pin(this, kind)) popup().setTitle("Добавьте через рабочий стол")
+                        .setMessage("Нажмите и удерживайте свободное место на рабочем столе. Откройте «Виджеты» → My eCampus → «" + kind.title + "».")
+                        .setPositiveButton("Понятно", null).show();
+                else if (kind == CampusWidgets.Kind.INBOX) CampusInboxJob.ensure(this, true);
+            });
+            line.addView(add, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            panel.addView(line, row(0));
+            if (kind.personal) {
+                Switch details = new Switch(this);
+                details.setText("Показывать на рабочем столе");
+                details.setTextColor(MUTED);
+                details.setTextSize(13);
+                details.setMinHeight(dp(48));
+                details.setChecked(CampusWidgets.detailsEnabled(this, kind));
+                details.setEnabled(!kind.requiresAccount() || cache.hasWidgetAccount());
+                details.setOnCheckedChangeListener((button, checked) -> {
+                    CampusWidgets.setDetailsEnabled(this, kind, checked);
+                    if (checked && kind == CampusWidgets.Kind.INBOX) CampusInboxJob.ensure(this, true);
+                    if (checked && (kind == CampusWidgets.Kind.GRADES || kind == CampusWidgets.Kind.GRADEBOOK
+                            || kind == CampusWidgets.Kind.STUDENT || kind == CampusWidgets.Kind.PROGRESS)
+                            && sessionReady && !cache.cookies().isEmpty()) ScheduleSyncJob.ensure(this);
+                });
+                panel.addView(details, margin(-1, -2, 36, 0, 0, 0));
+            }
+            body.addView(panel, row(0));
+            View divider = new View(this);
+            divider.setBackgroundColor(BORDER);
+            body.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+        busy(false, "");
+    }
+
+    private void showDebugMenu(){Dialog dialog=new Dialog(this);LinearLayout sheet=column();sheet.setPadding(dp(16),dp(10),dp(16),dp(20));sheet.setBackground(round(SURFACE,24,BORDER,1));View handle=new View(this);handle.setBackground(round(BORDER,3,0,0));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(dp(36),dp(4));hp.gravity=Gravity.CENTER_HORIZONTAL;hp.bottomMargin=dp(12);sheet.addView(handle,hp);LinearLayout heading=horizontal();heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(text("Debug-меню",20,INK,Typeface.BOLD),new LinearLayout.LayoutParams(0,dp(44),1));ImageButton close=fabButton(R.drawable.ic_close,MUTED,Color.TRANSPARENT,0,40);close.setContentDescription("Закрыть debug-меню");heading.addView(close,new LinearLayout.LayoutParams(dp(40),dp(40)));sheet.addView(heading,row(4));ScrollView scroll=new ScrollView(this);LinearLayout list=column();scroll.addView(list,new ScrollView.LayoutParams(-1,-2));sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));close.setOnClickListener(v->dialog.dismiss());addDebugSection(list,"ОКНА");addDebugItem(list,"CAPTCHA обновления","Настоящее окно обновления сессии",dialog,()->showSessionRefresh(null));addDebugItem(list,"Экран входа","Полная форма авторизации",dialog,()->{showLogin();loadCaptcha();});addDebugItem(list,"Экран авторизации","Контекстный запрос входа",dialog,()->showAuthGate("Войдите для продолжения","Предпросмотр экрана защищённой функции.",this::showMore));addDebugItem(list,"Пропуск студента","Нижняя информационная панель",dialog,()->showStudentPassSheet(cache.studentCard()));addDebugItem(list,"Новая задача","Редактор задачи",dialog,this::editTask);addDebugSection(list,"ЭКРАНЫ");addDebugItem(list,"Профиль","Страница данных студента",dialog,()->protectedFeature("Войдите, чтобы открыть профиль","Нужна сессия eCampus.",()->openProfile(SERVICES)));addDebugItem(list,"Зачётка","Академическая история",dialog,()->protectedFeature("Войдите, чтобы открыть зачётку","Нужна сессия eCampus.",()->openGradebook(SERVICES)));addDebugItem(list,"Карта","Интерактивная карта корпусов",dialog,this::showCampusMap);addDebugItem(list,"Напоминания","Настройки и активные напоминания",dialog,this::showReminderSettings);addDebugSection(list,"СОСТОЯНИЯ И ВИДЖЕТЫ");addDebugItem(list,"Skeleton","Показать загрузку на 1,5 секунды",dialog,()->{showSkeleton();new Handler(Looper.getMainLooper()).postDelayed(this::hideSkeleton,1500);});addDebugItem(list,"Виджет расписания","Принудительно обновить Android-виджет",dialog,()->{CampusWidgets.refresh(this);Toast.makeText(this,"Виджет обновлён",Toast.LENGTH_SHORT).show();});dialog.setContentView(sheet);dialog.setCanceledOnTouchOutside(true);dialog.show();Window window=dialog.getWindow();if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);WindowManager.LayoutParams attrs=window.getAttributes();attrs.width=WindowManager.LayoutParams.MATCH_PARENT;attrs.height=(int)(getResources().getDisplayMetrics().heightPixels*.82f);attrs.gravity=Gravity.BOTTOM;attrs.dimAmount=.42f;window.setAttributes(attrs);}sheet.setTranslationY(dp(320));sheet.animate().translationY(0).setDuration(220).start();}
     private void addDebugSection(LinearLayout list,String title){list.addView(settingsSection(title),margin(-1,-2,0,12,0,4));}
     private void addDebugItem(LinearLayout list,String title,String detail,Dialog dialog,Runnable action){LinearLayout item=column();item.setPadding(dp(8),dp(10),dp(8),dp(10));item.setClickable(true);item.setFocusable(true);item.setBackgroundColor(Color.TRANSPARENT);item.addView(text(title,15,INK,Typeface.BOLD),row(3));item.addView(text(detail,12,MUTED,0),row(0));item.setOnClickListener(v->{dialog.dismiss();action.run();});list.addView(item,new LinearLayout.LayoutParams(-1,-2));View divider=new View(this);divider.setBackgroundColor(BORDER);list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
 
@@ -359,6 +657,7 @@ public final class MainActivity extends Activity {
         network.execute(()->{
             try{
                 List<CampusNotification> items=api.getNotifications();
+                if (sessionReady && !cache.guestMode()) cache.saveWidgetInbox(items);
                 runOnUiThread(()->{
                     if(body!=page||!active.get())return;
                     hideSkeleton();
@@ -670,7 +969,7 @@ public final class MainActivity extends Activity {
     private void addColorChannel(LinearLayout editor,String name,int initial,int channel,View preview,TextView value){LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);TextView label=text(name,11,MUTED,Typeface.BOLD);label.setGravity(Gravity.CENTER);row.addView(label,new LinearLayout.LayoutParams(dp(24),dp(36)));SeekBar slider=new SeekBar(this);slider.setMax(255);slider.setProgress(initial);slider.setContentDescription("Канал "+name);slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar bar,int progress,boolean user){if(!user)return;int current=AppTheme.customColor(MainActivity.this);int changed=channel==0?Color.rgb(progress,Color.green(current),Color.blue(current)):channel==1?Color.rgb(Color.red(current),progress,Color.blue(current)):Color.rgb(Color.red(current),Color.green(current),progress);AppTheme.customColor(MainActivity.this,changed);preview.setBackground(round(changed,8,0,0));value.setText(colorHex(changed));applyAppearanceLive();refreshAccentSelection();}public void onStartTrackingTouch(SeekBar bar){}public void onStopTrackingTouch(SeekBar bar){}});row.addView(slider,new LinearLayout.LayoutParams(0,dp(36),1));editor.addView(row,new LinearLayout.LayoutParams(-1,dp(36)));}
     private void refreshAccentSelection(){if(appearanceAccentRow==null)return;for(int i=0;i<appearanceAccentRow.getChildCount();i++){View option=appearanceAccentRow.getChildAt(i);if(!(option instanceof ViewGroup)||!(option.getTag() instanceof Integer))continue;boolean selected=((Integer)option.getTag())==AppTheme.accent(this);ViewGroup group=(ViewGroup)option;if(group.getChildCount()>0){View swatch=group.getChildAt(0);int size=selected?dp(40):dp(32);LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)swatch.getLayoutParams();params.width=size;params.height=size;params.topMargin=selected?0:dp(4);params.bottomMargin=selected?0:dp(4);swatch.setLayoutParams(params);if(((Integer)option.getTag())==AppTheme.CUSTOM)swatch.setBackground(round(AppTheme.customColor(this),22,0,0));swatch.animate().scaleX(1).scaleY(1).setDuration(140).start();}if(group.getChildCount()>1&&group.getChildAt(1) instanceof TextView){TextView label=(TextView)group.getChildAt(1);label.setTextColor(selected?INK:MUTED);label.setTypeface(Typeface.DEFAULT,selected?Typeface.BOLD:Typeface.NORMAL);}}}
     private void refreshThemeSelection(){for(View item:appearanceThemeCards){if(!(item.getTag() instanceof Integer))continue;boolean selected=((Integer)item.getTag())==AppTheme.mode(this);item.setBackground(round(selected?PRIMARY_CONTAINER:SURFACE,15,selected?PRIMARY:BORDER,selected?2:1));item.animate().scaleX(selected?1.01f:1f).scaleY(selected?1.01f:1f).setDuration(140).start();}}
-    private void applyAppearanceLive(){int oldInk=INK,oldMuted=MUTED,oldPrimary=PRIMARY,oldOnPrimary=ON_PRIMARY;applyPalette();if(shell!=null)shell.setBackgroundColor(BG);if(body!=null)body.setBackgroundColor(BG);if(contentLayer!=null)contentLayer.setBackgroundColor(BG);if(topBar!=null)topBar.setBackgroundColor(BG);if(nav!=null)nav.setBackgroundColor(SURFACE);recolorAppearanceText(body,oldInk,oldMuted,oldPrimary,oldOnPrimary);if(pageTitle!=null)pageTitle.setTextColor(INK);if(status!=null)status.setTextColor(MUTED);if(appearancePreviewButton!=null){appearancePreviewButton.setTextColor(ON_PRIMARY);appearancePreviewButton.setBackground(round(PRIMARY,12,0,0));}refreshThemeSelection();}
+    private void applyAppearanceLive(){CampusWidgets.refresh(this);int oldInk=INK,oldMuted=MUTED,oldPrimary=PRIMARY,oldOnPrimary=ON_PRIMARY;applyPalette();if(shell!=null)shell.setBackgroundColor(BG);if(body!=null)body.setBackgroundColor(BG);if(contentLayer!=null)contentLayer.setBackgroundColor(BG);if(topBar!=null)topBar.setBackgroundColor(BG);if(nav!=null)nav.setBackgroundColor(SURFACE);recolorAppearanceText(body,oldInk,oldMuted,oldPrimary,oldOnPrimary);if(pageTitle!=null)pageTitle.setTextColor(INK);if(status!=null)status.setTextColor(MUTED);if(appearancePreviewButton!=null){appearancePreviewButton.setTextColor(ON_PRIMARY);appearancePreviewButton.setBackground(round(PRIMARY,12,0,0));}refreshThemeSelection();}
     private void recolorAppearanceText(View view,int oldInk,int oldMuted,int oldPrimary,int oldOnPrimary){if(view==null)return;if(view instanceof TextView){TextView label=(TextView)view;int color=label.getCurrentTextColor();if(color==oldInk)label.setTextColor(INK);else if(color==oldMuted)label.setTextColor(MUTED);else if(color==oldPrimary)label.setTextColor(PRIMARY);else if(color==oldOnPrimary)label.setTextColor(ON_PRIMARY);}if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)recolorAppearanceText(group.getChildAt(i),oldInk,oldMuted,oldPrimary,oldOnPrimary);}}
     private String colorHex(int color){return String.format(Locale.US,"#%02X%02X%02X",Color.red(color),Color.green(color),Color.blue(color));}
     private void showReminderSettings(){build("Напоминания","Общая настройка для занятий",SERVICES);backAction=this::showMore;back("К сервисам",backAction);List<SessionCache.ReminderData> active=new ArrayList<>();long now=System.currentTimeMillis();for(SessionCache.ReminderData reminder:cache.reminders())if(reminder.trigger>now)active.add(reminder);if(!active.isEmpty()){body.addView(settingsSection("АКТИВНЫЕ"),row(5));Collections.sort(active,Comparator.comparingLong(value->value.trigger));for(SessionCache.ReminderData reminder:active)addEditableReminderRow(reminder);}body.addView(settingsSection("ВРЕМЯ ПО УМОЛЧАНИЮ"),margin(-1,-2,0,active.isEmpty()?0:14,0,5));for(int minutes:new int[]{10,15,30})menu("🔔","За "+minutes+" минут",minutes==cache.reminderDefault()?"Выбрано":"До начала занятия",()->{cache.saveReminderDefault(minutes);showReminderSettings();});menu("🔔","Другое время","Сейчас: "+cache.reminderDefault()+" минут",()->customDefault(null,this::showReminderSettings));notice("Для отдельного предмета можно задать своё время в карточке занятия.");busy(false,active.size()+" активных напоминаний");}
@@ -780,8 +1079,8 @@ public final class MainActivity extends Activity {
 
     private void error(String title,Exception e,Runnable retry){runOnUiThread(()->{working=false;if(e instanceof EcampusException&&((EcampusException)e).kind()==EcampusException.Kind.SESSION_EXPIRED){sessionReady=false;cache.expireSession();api.signOut();busy(false,"Требуется обновление доступа");promptSessionRefresh(retry);return;}busy(false,title);AlertDialog.Builder b=popup().setTitle(title).setMessage(friendly(e)).setNegativeButton("Закрыть",null);if(retry!=null)b.setPositiveButton("Повторить",(d,w)->retry.run());b.show();});}
     private String friendly(Exception e){if(e instanceof EcampusException){EcampusException.Kind k=((EcampusException)e).kind();if(k==EcampusException.Kind.AUTHENTICATION)return "Проверьте логин, пароль и защитный код.";if(k==EcampusException.Kind.TIMEOUT)return "eCampus отвечает слишком долго. Попробуйте снова.";if(k==EcampusException.Kind.NETWORK)return "Проверьте интернет, VPN или прокси.";if(k==EcampusException.Kind.PARSE)return "eCampus вернул неожиданные данные. Попробуйте позже.";}return or(e.getMessage(),"Неизвестная ошибка. Попробуйте снова.");}
-    private void confirmLogout(){popup().setTitle("Выйти из eCampus?").setMessage("Локальная сессия, расписание и напоминания будут удалены.").setNegativeButton("Отмена",null).setPositiveButton("Выйти",(d,w)->{api.signOut();clearAccount();studies=null;showLogin();loadCaptcha();}).show();}
-    private void clearAccount(){ReminderScheduler.cancelAll(this,cache.reminders());ScheduleSyncJob.cancel(this);CampusInboxJob.clearAccount(this,cache);ScheduleWidget.updateAll(this);}
+    private void confirmLogout(){popup().setTitle("Выйти из eCampus?").setMessage("Локальная сессия, расписание и напоминания будут удалены.").setNegativeButton("Отмена",null).setPositiveButton("Выйти",(d,w)->{sessionReady=false;api.signOut();clearAccount();studies=null;showLogin();loadCaptcha();}).show();}
+    private void clearAccount(){ReminderScheduler.cancelAll(this,cache.reminders());ScheduleSyncJob.cancel(this);CampusInboxJob.clearAccount(this,cache);CampusWidgets.clearPersonal(this);}
     private void busy(boolean value,String message){working=value;if(progress!=null)progress.setVisibility(value?View.VISIBLE:View.GONE);if(value)showSkeleton();else hideSkeleton();if(status!=null)status.setText(message);if(loginButton!=null)loginButton.setEnabled(!value);}
     @Override public void onBackPressed(){handleBack();}
     private Runnable rootAction(int origin){if(origin==STUDIES)return ()->showAcademicWorkspace(0);if(origin==EVENTS)return this::showCampusMapTab;if(origin==SERVICES)return this::showMore;return this::showSchedule;}

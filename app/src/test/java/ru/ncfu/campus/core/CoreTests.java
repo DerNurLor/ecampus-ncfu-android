@@ -35,6 +35,10 @@ public final class CoreTests {
         testAuthenticatedUserPicture();
         testScheduleNormalization();
         testScheduleTeachingDayNavigation();
+        testScheduleCalendarRange();
+        testScheduleSemesterWeek();
+        testScheduleAdjacentTeachingDay();
+        testHorizontalSwipe();
 testPublicScheduleWithoutSession();
 testScheduleTargetSearch();
 testScheduleCacheWindow();
@@ -61,7 +65,157 @@ testAcademicSelectionIsolation();
         testEcampusDownloadFilenames();
         testExtendedDownloadFilenames();
         testDownloadFilenameSafety();
-        System.out.println("CoreTests: 41 passed");
+        testWidgetSchedule();
+        testWidgetAcademicIsolation();
+        testWidgetProgressAndPrivacy();
+        testWidgetScheduleBoundaries();
+        testWidgetGradebookPeriods();
+        testWidgetLongFieldProjection();
+        System.out.println("CoreTests: 51 passed");
+    }
+
+    private static void testWidgetSchedule() throws Exception {
+        Calendar clock = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));
+        clock.clear();
+        clock.set(2026,Calendar.DECEMBER,3,10,0);
+        ScheduleWeek week = EcampusScheduleParser.week(7,"Тестовая",49,
+                "[{\"Date\":\"2026-12-03\",\"Lessons\":[{\"Discipline\":\"Поздняя\",\"Number\":5},{\"Discipline\":\"Прошедшая\",\"Number\":1},{\"Discipline\":\"Ближайшая\",\"Number\":3,\"Aud\":\"1-10\"}]}]");
+        ScheduleWeek next = EcampusScheduleParser.week(7,"Тестовая",50,
+                "[{\"Date\":\"2026-12-07\",\"Lessons\":[{\"Discipline\":\"Новая неделя\",\"Number\":2}]}]");
+        WidgetContent forecast = WidgetContent.schedule(week,next,clock.getTimeInMillis(),"Тестовая");
+        equal("Ближайшая",forecast.main,"nearest future class, not payload order");
+        check(forecast.detail.contains("Следующая пара · Тестовая") && forecast.detail.contains("11:20–12:50"), "full time and group");
+        equal("ауд. 1-10",forecast.note,"room");
+        clock.set(Calendar.HOUR_OF_DAY,21);
+        equal("Новая неделя",WidgetContent.schedule(week,next,clock.getTimeInMillis(),"Тестовая").main,"next week fallback");
+        clock.add(Calendar.YEAR,1);
+        equal("Расписание не загружено",WidgetContent.schedule(week,next,clock.getTimeInMillis(),"Тестовая").main,"past dates are not reused");
+        equal("Выберите группу",WidgetContent.schedule(null,null,clock.getTimeInMillis(),"").main,"missing group");
+    }
+
+    private static void testWidgetAcademicIsolation() {
+        GradebookSnapshot.Entry one = new GradebookSnapshot.Entry("Физика",0,"4","04.01.2026","","");
+        GradebookSnapshot.Entry two = new GradebookSnapshot.Entry("Алгебра",0,"5","2026-02-01","","");
+        GradebookSnapshot.Entry noDate = new GradebookSnapshot.Entry("Без даты",0,"5","","","");
+        GradebookSnapshot.Entry other = new GradebookSnapshot.Entry("История",0,"3","2026-11-30","","");
+        GradebookSnapshot.Term termA = new GradebookSnapshot.Term("1",Arrays.asList(one,two,noDate),Collections.emptyList(),Collections.emptyList());
+        GradebookSnapshot.Term termB = new GradebookSnapshot.Term("1",Collections.singletonList(other),Collections.emptyList(),Collections.emptyList());
+        GradebookSnapshot.Education programA = new GradebookSnapshot.Education(11,"",null,null,"","Физика",null,null,null,
+                Collections.singletonList(new GradebookSnapshot.StudyYear("1",Collections.singletonList(termA))));
+        GradebookSnapshot.Education programB = new GradebookSnapshot.Education(22,"",null,null,"","История",null,null,null,
+                Collections.singletonList(new GradebookSnapshot.StudyYear("1",Collections.singletonList(termB))));
+        GradebookSnapshot book = new GradebookSnapshot(Arrays.asList(programA,programB),
+                Collections.singletonList(new GradebookSnapshot.Coursework(0,null,null,"Неизвестная программа","5","2026-12-05","","","")));
+        equal("Алгебра",WidgetContent.grades(book,11,"").get(1).main,"latest dated result in selected program");
+        equal("История",WidgetContent.grades(book,99,"История").get(1).main,"same program name mapping");
+        equal("Данных пока нет",WidgetContent.grades(book,99,"Другая программа").get(0).main,"do not mix programs");
+        equal(4,WidgetContent.grades(book,11,"").size(),"include grades without date but exclude unscoped coursework");
+        equal("Без даты",WidgetContent.grades(book,11,"").get(3).main,"undated grades follow dated grades");
+    }
+
+    private static void testWidgetProgressAndPrivacy() {
+        WidgetContent progress = WidgetContent.progress(Arrays.asList(
+                new Course(1,"Алгебра","",30,50),
+                new Course(2,"Физика","",0,100),
+                new Course(3,"Зачёт","",0,0)), "1 семестр");
+        equal("Предметов: 3",progress.main,"course count");
+        equal("Баллы: 30 / 150",progress.detail,"ignore courses without points, count actual zero");
+        equal("1 семестр",progress.note,"scope label");
+        check(WidgetContent.canShowPersonal(false,true,true),"explicit opt-in");
+        check(!WidgetContent.canShowPersonal(false,true,false),"default private");
+        check(!WidgetContent.canShowPersonal(true,true,true),"guests can't see cached results");
+        check(!WidgetContent.canShowPersonal(false,false,true),"signed out can't see cached results");
+    }
+
+    private static void testWidgetScheduleBoundaries() {
+        Calendar clock = WidgetContent.moscow(0);
+        clock.clear();
+        clock.set(2026,Calendar.DECEMBER,3,9,39);
+        ScheduleLesson first = new ScheduleLesson("Первая", "Лекция", "08:00", "09:30", 1, 1, "", 0, "", 0, Collections.emptyList(), "", "");
+        ScheduleLesson second = new ScheduleLesson("Вторая", "Практика", "09:40", "11:10", 2, 2, "", 0, "", 0, Collections.emptyList(), "", "");
+        ScheduleLesson unknown = new ScheduleLesson("Без времени", "", "", "", 0, 0, "", 0, "", 0, Collections.emptyList(), "", "");
+        ScheduleWeek week = new ScheduleWeek(7,"Тестовая",49,Arrays.asList(
+                new ScheduleDay("2026-12-03","",Arrays.asList(unknown,second,first)),
+                new ScheduleDay("2026-12-06","",Collections.singletonList(first)),
+                new ScheduleDay("2025-12-03","",Collections.singletonList(first))),"");
+        long before = clock.getTimeInMillis();
+        equal(before+60000L,WidgetContent.nextScheduleChange(week,null,before),"start boundary");
+        check(WidgetContent.schedule(week,null,before,"Тестовая").detail.startsWith("Следующая пара"),"before start");
+        clock.set(Calendar.MINUTE,40);
+        long start = clock.getTimeInMillis();
+        equal("Вторая",WidgetContent.schedule(week,null,start,"Тестовая").main,"same instant becomes ongoing");
+        check(WidgetContent.schedule(week,null,start,"Тестовая").detail.startsWith("Сейчас"),"ongoing label");
+        equal(start+90L*60000L,WidgetContent.nextScheduleChange(week,null,start),"end boundary");
+        clock.set(Calendar.HOUR_OF_DAY,11); clock.set(Calendar.MINUTE,10);
+        long end = clock.getTimeInMillis();
+        WidgetContent upcoming = WidgetContent.schedule(week,null,end,"Тестовая");
+        equal("Первая",upcoming.main,"end boundary exclusive; shows Sunday");
+        equal(3,WidgetContent.scheduleOffset(upcoming.scheduleDate,end),"tapping the next class opens its actual day");
+        equal(0,WidgetContent.scheduleOffset("2025-12-03",end),"stale date can only open today");
+        List<WidgetContent> weekRows = WidgetContent.scheduleWeek(week,end,false,"Тестовая");
+        equal(6,weekRows.size(),"keep all valid rows, including without known time and weekends");
+        equal("Первая",weekRows.get(1).main,"sorted by time");
+        equal("Без времени",weekRows.get(3).main,"untimed last on its date");
+        equal("Неделя не загружена",WidgetContent.scheduleWeek(week,end,true,"Тестовая").get(0).main,"do not reuse current data for next");
+    }
+
+    private static void testWidgetGradebookPeriods() {
+        GradebookSnapshot.StudyYear first = new GradebookSnapshot.StudyYear("1 курс",
+                Collections.singletonList(widgetTerm("1 семестр","Прошлый курс")));
+        GradebookSnapshot.Term spring = new GradebookSnapshot.Term("4 семестр",
+                widgetTerm("4 семестр","Весенний предмет").exams(), Collections.singletonList(
+                        new GradebookSnapshot.Entry("Ожидающий зачёт",0,"","","","")), Collections.emptyList());
+        GradebookSnapshot.StudyYear second = new GradebookSnapshot.StudyYear("2 курс",
+                Arrays.asList(widgetTerm("3 семестр","Осенний предмет"),spring));
+        GradebookSnapshot.Education program = new GradebookSnapshot.Education(11,"",2025,2,"","Физика","",null,"",Arrays.asList(first,second));
+        GradebookSnapshot.Education another = new GradebookSnapshot.Education(22,"",2026,1,"","Другой","",null,"",Collections.singletonList(first));
+        GradebookSnapshot book = new GradebookSnapshot(Arrays.asList(program,another), Arrays.asList(
+                new GradebookSnapshot.Coursework(11,2,3,"Своя курсовая","5","","","",""),
+                new GradebookSnapshot.Coursework(22,2,3,"Чужая курсовая","5","","","",""),
+                new GradebookSnapshot.Coursework(0,2,3,"Неизвестная программа","5","","","",""),
+                new GradebookSnapshot.Coursework(11,2,null,"Без семестра","5","","","","")));
+        Calendar date = WidgetContent.moscow(0);
+        date.set(2026,Calendar.DECEMBER,9,10,0);
+        List<WidgetContent> fall = WidgetContent.gradebook(book,11,"",date.getTimeInMillis(),false);
+        equal(Arrays.asList("Осенний предмет","Своя курсовая"), widgetNames(fall),"fall term from active course only");
+        List<WidgetContent> year = WidgetContent.gradebook(book,11,"",date.getTimeInMillis(),true);
+        equal(Arrays.asList("Осенний предмет","Своя курсовая","Весенний предмет","Ожидающий зачёт","Без семестра"),
+                widgetNames(year),"year spans both terms and includes year-only scoped coursework");
+        date.set(2027,Calendar.JANUARY,9);
+        equal(widgetNames(fall),widgetNames(WidgetContent.gradebook(book,11,"",date.getTimeInMillis(),false)),"January still fall term");
+        date.set(2027,Calendar.FEBRUARY,9);
+        equal(Arrays.asList("Весенний предмет","Ожидающий зачёт"),
+                widgetNames(WidgetContent.gradebook(book,11,"",date.getTimeInMillis(),false)),"spring term without fall records");
+        check(!widgetNames(WidgetContent.grades(book,11,"")).contains("Ожидающий зачёт"),"only actual marks in grades");
+    }
+
+    private static GradebookSnapshot.Term widgetTerm(String name, String subject) {
+        return new GradebookSnapshot.Term(name,Collections.singletonList(
+                new GradebookSnapshot.Entry(subject,0,"5","2026-02-01","Учитель","Экзамен")),
+                Collections.emptyList(),Collections.emptyList());
+    }
+
+    private static List<String> widgetNames(List<WidgetContent> rows) {
+        List<String> out = new ArrayList<>();
+        for (WidgetContent row : rows) if (!row.heading) out.add(row.main);
+        return out;
+    }
+
+    private static void testWidgetLongFieldProjection() {
+        String subject = "Фундаментальные структуры и алгоритмы обработки больших объёмов данных";
+        String teacher = "Александрова Екатерина Константиновна";
+        String room = "учебный корпус 20, аудитория 1208";
+        Calendar date = WidgetContent.moscow(0);
+        date.clear(); date.set(2026,Calendar.DECEMBER,3,10,0);
+        ScheduleLesson value = new ScheduleLesson(subject,"Лабораторная работа","09:40","11:10",2,2,teacher,0,room,0,Collections.emptyList(),"","");
+        ScheduleWeek week = new ScheduleWeek(7,"Группа",49,Collections.singletonList(
+                new ScheduleDay("2026-12-03","",Collections.singletonList(value))),"");
+        WidgetContent row = WidgetContent.schedule(week,null,date.getTimeInMillis(),"Группа");
+        equal(subject,row.main,"full subject");
+        check(row.detail.contains("Лабораторная работа") && row.detail.contains("09:40–11:10"),"kind and time");
+        check(row.note.contains(teacher) && row.note.contains(room),"full teacher and room");
+        List<WidgetContent> progress = WidgetContent.progressRows(Collections.singletonList(new Course(1,subject,"",0,70)),"3 семестр");
+        equal(subject,progress.get(1).main,"names remain intact in other widgets");
     }
 
     private static void testEcampusDownloadFilenames() {
@@ -596,6 +750,92 @@ testAcademicSelectionIsolation();
         equal("",ScheduleLessonGroup.subgroupLabel(""),"empty subgroup stays hidden");
         ScheduleGroup group=EcampusScheduleParser.studentGroup("{\"weekdays\":[{\"Lessons\":[{\"Groups\":[{\"Id\":20038,\"Name\":\"КМБ-с-о-26-1\"}]}]}]}");
         equal(20038L,group.id(),"student schedule group id");equal("КМБ-с-о-26-1",group.name(),"student schedule group name");
+    }
+
+    private static void testHorizontalSwipe() {
+        HorizontalSwipe swipe = new HorizontalSwipe(16, 56);
+        swipe.begin(120, 100, true);
+        check(swipe.move(80, 102), "clear horizontal drag captures");
+        equal(1, swipe.finish(20, 107), "left advances");
+        swipe.begin(120, 100, true);
+        check(swipe.move(151, 99), "right captures");
+        equal(-1, swipe.finish(200, 105), "right goes back");
+        swipe.begin(120, 100, true);
+        check(!swipe.move(114, 118) && !swipe.move(12, 118), "vertical scroll never turns into paging");
+        equal(0, swipe.finish(11, 120), "vertical gesture does not change day");
+        swipe.begin(120, 100, true);
+        check(!swipe.move(93, 120), "diagonal drag does not capture");
+        equal(0, swipe.finish(25, 30), "diagonal finished without paging");
+        swipe.begin(120, 100, true);
+        check(!swipe.move(114, 101), "tap does not capture");
+        equal(0, swipe.finish(114, 101), "tap does not page");
+        swipe.begin(120, 100, false);
+        check(!swipe.move(20, 100), "reserved screen edge does not capture");
+        equal(0, swipe.finish(1, 100), "edge remains available to Android");
+        swipe.begin(120, 100, true);
+        check(swipe.move(90, 100), "short movement cancels a tap");
+        equal(0, swipe.finish(88, 100), "short drag does not page");
+        swipe.begin(120, 100, true);
+        check(swipe.move(80, 100), "initial movement captured");
+        swipe.cancel();
+        equal(0, swipe.finish(20, 100), "cancelled or multi-touch drag does not page");
+    }
+
+    private static void testScheduleAdjacentTeachingDay() throws Exception {
+        Calendar monday = WidgetContent.moscow(0);
+        monday.clear();
+        monday.set(2026, Calendar.DECEMBER, 28);
+        ScheduleWeek week = EcampusScheduleParser.week(7,"Example",53,"["
+                + "{\"Date\":\"2026-12-29\",\"Lessons\":[{\"Discipline\":\"Math\"}]},"
+                + "{\"Date\":\"2026-12-30\",\"Lessons\":[]},"
+                + "{\"Date\":\"2027-01-03\",\"Lessons\":[{\"Discipline\":\"History\"}]},"
+                + "{\"Date\":\"2027-01-04\",\"Lessons\":[{\"Discipline\":\"Outside the week\"}]}]");
+        Calendar tuesday = (Calendar) monday.clone();
+        tuesday.add(Calendar.DATE, 1);
+        Calendar sunday = week.adjacentTeachingDay(monday, tuesday, 1);
+        equal("2027-01-03", iso(sunday), "forward skips days without lessons across December");
+        equal("2026-12-29", iso(week.adjacentTeachingDay(monday, sunday, -1)), "back skips empty days");
+        equal(null, week.adjacentTeachingDay(monday, sunday, 1), "last day delegates to week paging");
+        equal(null, week.adjacentTeachingDay(monday, tuesday, -1), "first day delegates to week paging");
+        Calendar outside = (Calendar) sunday.clone();
+        outside.add(Calendar.DATE, 1);
+        equal(null, week.adjacentTeachingDay(monday, outside, 1), "stale date cannot jump backwards");
+        equal("2026-12-29", iso(tuesday), "selected date untouched");
+    }
+
+    private static void testScheduleSemesterWeek() throws Exception {
+        Calendar monday = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"));
+        monday.clear();
+        monday.set(2026, Calendar.AUGUST, 31);
+        equal(1, ScheduleWeek.semesterWeek(monday), "week containing September 1 starts autumn");
+        monday.add(Calendar.DATE, 7);
+        equal(2, ScheduleWeek.semesterWeek(monday), "second autumn week");
+        monday.set(2026, Calendar.DECEMBER, 7);
+        ScheduleWeek snapshot = EcampusScheduleParser.week(7, "Example", 50, "[]");
+        equal(15, ScheduleWeek.semesterWeek(monday), "December week shown relative to September");
+        equal(50, snapshot.week(), "calendar week remains the API/cache identifier");
+        equal("2026-12-07", iso(monday), "numbering does not mutate the selected day");
+        monday.set(2026, Calendar.DECEMBER, 28);
+        equal(18, ScheduleWeek.semesterWeek(monday), "New Year does not reset the autumn count");
+        monday.set(2027, Calendar.JANUARY, 25);
+        equal(22, ScheduleWeek.semesterWeek(monday), "last January week when February starts on Monday");
+        monday.set(2027, Calendar.FEBRUARY, 1);
+        equal(1, ScheduleWeek.semesterWeek(monday), "spring starts a new count");
+        monday.add(Calendar.DATE, 7);
+        equal(2, ScheduleWeek.semesterWeek(monday), "second spring week");
+        monday.set(2026, Calendar.JANUARY, 26);
+        equal(1, ScheduleWeek.semesterWeek(monday), "the week containing February 1 also starts when it falls on Sunday");
+    }
+
+    private static void testScheduleCalendarRange() throws Exception {
+        Calendar monday = Calendar.getInstance(TimeZone.getTimeZone("Europe/Moscow"), new Locale("ru"));
+        monday.clear();
+        monday.set(2026, Calendar.APRIL, 6);
+        ScheduleWeek empty = EcampusScheduleParser.week(7, "Example", 15, "[]");
+        equal("06.04.26 - 12.04.26", empty.calendarRange(monday), "two-digit fields and full empty week");
+        monday.set(2026, Calendar.DECEMBER, 28);
+        equal("28.12.26 - 03.01.27", empty.calendarRange(monday), "both calendar years displayed correctly");
+        equal("2026-12-28", iso(monday), "range leaves the input date unchanged");
     }
 
     private static void testScheduleTeachingDayNavigation() throws Exception {

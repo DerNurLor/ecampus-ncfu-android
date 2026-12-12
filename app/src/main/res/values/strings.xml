@@ -11,5 +11,23 @@
     <string name="tap_download_again">Нажмите «Скачать» ещё раз</string>
     <string name="no_file_picker">На устройстве нет приложения для выбора файла</string>
     <string name="no_app_for_link">На устройстве нет приложения для этой ссылки</string>
-    <string name="widget_description">Сегодняшние занятия и следующая пара</string>
+    <string name="widget_header_placeholder">My eCampus</string>
+    <string name="widget_schedule">Текущая или следующая пара</string>
+    <string name="widget_schedule_description">Текущая или ближайшая пара с преподавателем и аудиторией</string>
+    <string name="widget_week">Расписание на неделю</string>
+    <string name="widget_week_description">Все занятия текущей и следующей недели</string>
+    <string name="widget_grades">Оценки</string>
+    <string name="widget_grades_description">Оценки выбранной программы, начиная с последних</string>
+    <string name="widget_progress">Успеваемость</string>
+    <string name="widget_progress_description">Рейтинг выбранного семестра</string>
+    <string name="widget_inbox">Уведомления</string>
+    <string name="widget_inbox_description">Количество непрочитанных уведомлений eCampus</string>
+    <string name="widget_gradebook">Зачётка</string>
+    <string name="widget_gradebook_description">Записи текущего семестра или учебного года</string>
+    <string name="widget_student">Студент</string>
+    <string name="widget_student_description">ФИО, специальность и курс</string>
+    <string name="widget_reminders">Напоминания</string>
+    <string name="widget_reminders_description">Все активные напоминания о занятиях</string>
+    <string name="widget_map">Корпуса</string>
+    <string name="widget_map_description">Быстрый переход к карте СКФУ</string>
 </resources>

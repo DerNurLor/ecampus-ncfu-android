@@ -33,10 +33,61 @@
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
-        <receiver android:name=".ScheduleWidget" android:exported="true">
+        <receiver android:name=".ScheduleWidget" android:exported="false"
+            android:label="@string/widget_schedule">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
         </receiver>
+        <receiver android:name=".CampusWidgets$Week" android:exported="false"
+            android:label="@string/widget_week">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/week_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Grades" android:exported="false"
+            android:label="@string/widget_grades">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/grades_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Progress" android:exported="false"
+            android:label="@string/widget_progress">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/progress_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Inbox" android:exported="false"
+            android:label="@string/widget_inbox">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/inbox_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Gradebook" android:exported="false"
+            android:label="@string/widget_gradebook">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/gradebook_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Student" android:exported="false"
+            android:label="@string/widget_student">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/student_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$Reminders" android:exported="false"
+            android:label="@string/widget_reminders">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/reminders_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets$MapShortcut" android:exported="false"
+            android:label="@string/widget_map">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/map_widget_info" />
+        </receiver>
+        <receiver android:name=".CampusWidgets" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".WidgetRowsService" android:permission="android.permission.BIND_REMOTEVIEWS"
+            android:exported="false" />
         <service android:name=".ScheduleSyncJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <service android:name=".CampusInboxJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <provider
